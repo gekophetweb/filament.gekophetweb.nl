@@ -257,6 +257,18 @@ folders Open, Unread and All). There the owner sets the status, replies (emailed
 link to answer on the website), marks unread or deletes them. New suggestions and answers are emailed to the
 owner with the same on/off setting as print requests, and an answer marks the suggestion unread again.
 
+### The share link in the Android app
+
+Guests can also use the share link from the Android app, through the guest API under `/api/v1/share/<token>`
+(see `/docs/api`, *Share link (guests)*). It does what the share page does: sign in with the emailed code or
+SSO, ask for access, send print requests (with an STL upload) and suggestions, follow replies, delete their own.
+It sits behind the same web IP allow-list as the share page (`ALLOWED_IPS_WEB`), not the API one.
+
+A guest gets a token for their device that only works on the link they signed in on, for a year. A new share
+link (or *Stop sharing*) ends every guest token of the old one; taking someone off the requester list stops them
+at once. An SSO sign-in started from the app (`/share/<token>/sign-in?app=1`) ends in the app at
+`<APP_SCHEME>://share-sign-in` (default `filamentspools`) with a code the app trades for its token.
+
 ## Export and import your spools
 
 On **Share & export** (and with the button on **My spools**), *Export CSV* downloads all your spools (any status, deleted ones left out) with the

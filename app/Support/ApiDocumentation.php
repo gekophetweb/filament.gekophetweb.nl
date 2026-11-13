@@ -14,6 +14,9 @@ use App\Http\Controllers\Api\PrintRequestController;
 use App\Http\Controllers\Api\SuggestionController;
 use App\Http\Middleware\ThrottleAuthFailures;
 use App\Livewire\Devices;
+use App\Models\AccessRequest;
+use App\Models\PrintRequest;
+use App\Models\ShareGuest;
 use App\Models\Suggestion;
 
 /**
@@ -31,6 +34,8 @@ class ApiDocumentation
         'Print requests' => 'Requests to print something, sent through your share link. Needs a token with `requests:read` / `requests:write`.',
         'Suggestions' => 'Ideas and feedback sent through your share link\'s suggestion box, with their conversation.',
         'Access requests' => 'People who signed in on your share link, are not on your requester list, and asked to be added.',
+        'Share link (guests)' => 'For the people you give your share link to, from the Android app: sign in, ask for access, send print requests and suggestions. '
+            .'Under `/share/{token}`, behind the same IP allow-list as the share page. A guest token only works on the link it was made for, and stops working when you make a new link.',
     ];
 
     /** @return array<string, mixed> */
@@ -55,6 +60,12 @@ class ApiDocumentation
                         'description' => 'A token from the Devices page, or from POST /pair. Read-only tokens have `spools:read` and `requests:read`; read-write tokens also have `spools:write` and `requests:write`. '
                             .'Tokens made before the request endpoints existed only have the `spools:` abilities.',
                     ],
+                    'guestToken' => [
+                        'type' => 'http',
+                        'scheme' => 'bearer',
+                        'description' => 'A guest token from POST /share/{token}/email-code/verify or /share/{token}/sso/exchange, with the single ability `share:guest`. '
+                            .'It works only under `/share/{token}` for the link it was made for, for a year; owner endpoints answer 401 to it.',
+                    ],
                 ],
                 'schemas' => $this->schemas(),
                 'responses' => $this->errorResponses(),
@@ -74,7 +85,9 @@ class ApiDocumentation
 
         foreach ($spec['paths'] as $path => $methods) {
             foreach ($methods as $method => $operation) {
-                $bodySchema = $operation['requestBody']['content']['application/json']['schema'] ?? ['properties' => []];
+                $bodySchema = $operation['requestBody']['content']['application/json']['schema']
+                    ?? $operation['requestBody']['content']['multipart/form-data']['schema']
+                    ?? ['properties' => []];
 
                 $grouped[$operation['tags'][0]][] = [
                     'id' => $operation['operationId'],
@@ -354,6 +367,7 @@ class ApiDocumentation
                 ],
             ],
             ...$this->requestPaths($page),
+            ...$this->guestPaths(),
         ];
     }
 
@@ -567,6 +581,171 @@ class ApiDocumentation
         ];
     }
 
+    /**
+     * The share link for guests (the Android app): sign-in, access, print requests and suggestions.
+     *
+     * @return array<string, mixed>
+     */
+    private function guestPaths(): array
+    {
+        $tag = ['Share link (guests)'];
+        $guest = [['guestToken' => []]];
+        $token = ['name' => 'token', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'pattern' => '^[A-Za-z0-9]{40}$'], 'description' => 'The share token from the share link. A link that does not exist or takes no requests answers 404.'];
+        $uuid = fn (string $what) => ['name' => 'uuid', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'format' => 'uuid'], 'description' => "The {$what}'s `uuid`. Someone else's answers 404."];
+        $notAllowed = [
+            'description' => 'The guest is not on the owner\'s requester list (any more). `access` says where they stand.',
+            'content' => ['application/json' => [
+                'schema' => ['$ref' => '#/components/schemas/GuestNotAllowed'],
+                'example' => ['message' => 'Jaap does not take requests from robin@example.org.', 'access' => 'pending', 'access_requested_at' => '2026-11-13T08:45:00+00:00'],
+            ]],
+        ];
+        $errors = fn (bool $allowedOnly = true, bool $validates = true) => array_filter([
+            401 => ['$ref' => '#/components/responses/Unauthenticated'],
+            403 => $allowedOnly ? $notAllowed : null,
+            404 => ['$ref' => '#/components/responses/NotFound'],
+            422 => $validates ? ['$ref' => '#/components/responses/ValidationFailed'] : null,
+            429 => ['$ref' => '#/components/responses/TooManyRequests'],
+        ]);
+        $public = fn (bool $validates = true) => array_filter([
+            404 => ['$ref' => '#/components/responses/NotFound'],
+            422 => $validates ? ['$ref' => '#/components/responses/ValidationFailed'] : null,
+            429 => ['$ref' => '#/components/responses/TooManyRequests'],
+        ]);
+        $me = ['name' => 'Sam', 'email' => 'sam@example.com', 'access' => 'allowed', 'access_requested_at' => null];
+        $signedIn = $this->ok('Signed in. Store the token; it is not shown again.', 'GuestSignedIn', [
+            'token' => '12|Gq8vN2bK0pXr8eLw2YtZ5aGc9hDf4sMu6iOyTlNe',
+            'guest' => ['name' => 'Sam', 'email' => 'sam@example.com'],
+            'access' => 'allowed',
+        ]);
+        $deleted = ['description' => 'Deleted. No body.'];
+        $guestRequest = $this->exampleGuestPrintRequest();
+        $guestSuggestion = $this->exampleGuestSuggestion();
+        $operation = fn (string $id, string $summary, string $description, array $responses, array $extra = []) => [
+            'tags' => $tag,
+            'operationId' => $id,
+            'summary' => $summary,
+            'description' => $description,
+            'security' => $guest,
+            'x-ability' => ShareGuest::ABILITY,
+            'parameters' => [$token],
+            'responses' => $responses,
+            ...$extra,
+        ];
+        $publicOperation = fn (string $id, string $summary, string $description, array $responses, array $extra = []) => [
+            ...array_diff_key($operation($id, $summary, $description, $responses, $extra), ['x-ability' => true]),
+            'security' => [],
+        ];
+
+        return [
+            '/share/{token}' => [
+                'get' => $publicOperation('guestGetLink', 'About the share link', 'Whose link it is, the limits of the forms, and the settings to estimate an STL\'s filament before uploading it. No token needed.', [
+                    200 => $this->ok('The share link.', 'ShareLink', ['data' => [
+                        'owner_name' => 'Jaap',
+                        'limits' => ['max_colors' => PrintRequest::MAX_COLORS, 'max_upload_mb' => 50, 'notes_max' => 2000, 'suggestion_max' => Suggestion::MAX_LENGTH,
+                            'access_message_max' => AccessRequest::MAX_MESSAGE_LENGTH, 'code_length' => RequesterCode::LENGTH, 'code_minutes' => RequesterCode::MINUTES],
+                        'estimate' => ['fill_low' => FilamentEstimate::FILL_LOW, 'fill_high' => FilamentEstimate::FILL_HIGH, 'density' => FilamentEstimate::densityOf('PLA'),
+                            'material' => 'PLA', 'spool_price' => 18.0, 'spool_grams' => FilamentEstimate::SPOOL_GRAMS, 'currency' => 'EUR'],
+                        'sso' => true,
+                    ]]),
+                ] + $public(validates: false)),
+            ],
+            '/share/{token}/email-code' => [
+                'post' => $publicOperation('guestSendEmailCode', 'Email a sign-in code', 'A '.RequesterCode::LENGTH.'-digit code is mailed only when the owner takes requests from this email, but the answer is the same either way, '
+                    .'so the list cannot be probed. Send the `challenge` back with the code. Someone not on the list signs in with SSO instead.', [
+                        202 => $this->ok('A code is on its way, if the email is allowed.', 'EmailCodeChallenge', ['challenge' => 'b7Xc1qP9dLm2Zr4Kt8Vw0Ys6Ne3Ua5Hj7Gf1Do9', 'expires_at' => '2026-11-13T15:15:00+00:00']),
+                    ] + $public(), ['requestBody' => $this->jsonBody([
+                        'name' => ['type' => 'string', 'maxLength' => 100, 'description' => 'Shown to the owner with requests.'],
+                        'email' => ['type' => 'string', 'format' => 'email', 'maxLength' => 255],
+                    ], required: ['name', 'email'])]),
+            ],
+            '/share/{token}/email-code/verify' => [
+                'post' => $publicOperation('guestVerifyEmailCode', 'Trade the code for a guest token', 'The code works for '.RequesterCode::MINUTES.' minutes and '.RequesterCode::MAX_ATTEMPTS.' tries; a wrong or expired code answers 422 on `code`.', [
+                    201 => $signedIn,
+                ] + $public(), ['requestBody' => $this->jsonBody([
+                    'challenge' => ['type' => 'string', 'description' => 'From POST /share/{token}/email-code.'],
+                    'code' => ['type' => 'string', 'description' => 'The code from the email.'],
+                    'device_name' => ['type' => 'string', 'maxLength' => 60],
+                ], required: ['challenge', 'code', 'device_name'])]),
+            ],
+            '/share/{token}/sso/exchange' => [
+                'post' => $publicOperation('guestExchangeSsoCode', 'Trade an SSO sign-in for a guest token', 'Open `/share/{token}/sign-in?app=1` in a browser tab. After signing in it redirects to '
+                    .'`'.config('access.app_scheme').'://share-sign-in?code=<code>` (or `?error=failed` / `?error=no_verified_email`). Send that code here: it works once, for '.GuestExchangeCode::MINUTES.' minutes. '
+                    .'Works for people not on the list too, so they can ask for access.', [
+                        201 => $signedIn,
+                    ] + $public(), ['requestBody' => $this->jsonBody([
+                        'code' => ['type' => 'string', 'description' => 'The `code` from the redirect into the app.'],
+                        'device_name' => ['type' => 'string', 'maxLength' => 60],
+                    ], required: ['code', 'device_name'])]),
+            ],
+            '/share/{token}/me' => [
+                'get' => $operation('guestGetMe', 'Who is signed in, and their access', '`access` is `allowed`, `pending` (asked, waiting), `declined` (the owner answered) or `none`. Works for guests not on the list.', [
+                    200 => $this->ok('The guest.', 'GuestMe', ['data' => $me]),
+                ] + $errors(allowedOnly: false, validates: false)),
+            ],
+            '/share/{token}/session' => [
+                'delete' => $operation('guestSignOut', 'Sign out', 'Deletes the token the call was made with. The guest\'s other devices stay signed in.', [
+                    204 => $deleted,
+                ] + $errors(allowedOnly: false, validates: false)),
+            ],
+            '/share/{token}/access-request' => [
+                'post' => $operation('guestRequestAccess', 'Ask the owner for access', 'One request per email, as on the share page: 201 when made now, 200 when one already existed (pending or answered). 422 when already allowed. The owner gets an email.', [
+                    201 => $this->ok('Asked. The guest, now pending.', 'GuestMe', ['data' => [...$me, 'name' => 'Robin', 'email' => 'robin@example.org', 'access' => 'pending', 'access_requested_at' => '2026-11-13T08:45:00+00:00']]),
+                    200 => ['description' => 'Already asked before. Same body as 201.'],
+                ] + $errors(allowedOnly: false), ['requestBody' => $this->jsonBody([
+                    'message' => ['type' => ['string', 'null'], 'maxLength' => AccessRequest::MAX_MESSAGE_LENGTH, 'description' => 'Who you are, what you would like printed.'],
+                ], optional: true)]),
+            ],
+            '/share/{token}/colors' => [
+                'get' => $operation('guestListColors', 'Colours to pick from', 'The owner\'s filaments that are in stock. No prices or counts.', [
+                    200 => $this->ok('The colours.', 'GuestColorList', ['data' => [['id' => 1, 'article_name' => 'Jade White', 'article_number' => '10100', 'material' => 'PLA', 'color_hex' => '#FFFFFF', 'color_hex_2' => null]]]),
+                ] + $errors(validates: false)),
+            ],
+            '/share/{token}/print-requests' => [
+                'get' => $operation('guestListPrintRequests', 'Your print requests', 'The guest\'s own requests on this link, newest first, at most 50, with the owner\'s status and reply.', [
+                    200 => $this->ok('The requests.', 'GuestPrintRequestList', ['data' => [$guestRequest]]),
+                ] + $errors(validates: false)),
+                'post' => $operation('guestSendPrintRequest', 'Send a print request', 'As `multipart/form-data`. An STL or a link is required. Your name and verified email go with it; the owner gets an email.', [
+                    201 => $this->ok('The new request.', 'GuestPrintRequest', ['data' => [...$guestRequest, 'reply' => null, 'status' => PrintRequestStatus::Open->value]]),
+                ] + $errors(), ['requestBody' => [
+                    'required' => true,
+                    'content' => ['multipart/form-data' => ['schema' => ['type' => 'object', 'properties' => [
+                        'stl' => ['type' => 'string', 'format' => 'binary', 'description' => 'The STL file, at most `limits.max_upload_mb` MB. Required without `model_url`.'],
+                        'model_url' => ['type' => 'string', 'maxLength' => 2048, 'description' => 'Link to the model (http or https). Required without `stl`.'],
+                        'colors[]' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Up to '.PrintRequest::MAX_COLORS.' ids from GET /share/{token}/colors, in order of preference.'],
+                        'notes' => ['type' => 'string', 'maxLength' => 2000],
+                    ]]]],
+                ]]),
+            ],
+            '/share/{token}/print-requests/{uuid}' => [
+                'delete' => [...$operation('guestDeletePrintRequest', 'Delete one of your print requests', 'Deletes it and its STL; the owner no longer sees it.', [
+                    204 => $deleted,
+                ] + $errors(validates: false)), 'parameters' => [$token, $uuid('print request')]],
+            ],
+            '/share/{token}/suggestions' => [
+                'get' => $operation('guestListSuggestions', 'Your suggestions', 'The guest\'s own suggestions on this link, latest activity first, at most 50, each with its conversation, oldest message first.', [
+                    200 => $this->ok('The suggestions.', 'GuestSuggestionList', ['data' => [$guestSuggestion]]),
+                ] + $errors(validates: false)),
+                'post' => $operation('guestSendSuggestion', 'Send a suggestion', 'An idea or feedback for the owner, who gets an email.', [
+                    201 => $this->ok('The new suggestion.', 'GuestSuggestion', ['data' => [...$guestSuggestion, 'status' => SuggestionStatus::Open->value, 'messages' => []]]),
+                ] + $errors(), ['requestBody' => $this->jsonBody([
+                    'body' => ['type' => 'string', 'maxLength' => Suggestion::MAX_LENGTH],
+                ], required: ['body'])]),
+            ],
+            '/share/{token}/suggestions/{uuid}' => [
+                'delete' => [...$operation('guestDeleteSuggestion', 'Delete one of your suggestions', 'Deletes it with its conversation; the owner no longer sees it.', [
+                    204 => $deleted,
+                ] + $errors(validates: false)), 'parameters' => [$token, $uuid('suggestion')]],
+            ],
+            '/share/{token}/suggestions/{uuid}/messages' => [
+                'post' => [...$operation('guestAnswerSuggestion', 'Answer in a suggestion\'s conversation', 'Only on your own suggestions. The owner gets an email.', [
+                    201 => $this->ok('Your answer.', 'GuestSuggestionMessage', ['data' => ['from_owner' => false, 'body' => 'Thanks!', 'created_at' => '2026-11-13T15:00:00+00:00']]),
+                ] + $errors(), ['requestBody' => $this->jsonBody([
+                    'body' => ['type' => 'string', 'maxLength' => Suggestion::MAX_LENGTH],
+                ], required: ['body'])]), 'parameters' => [$token, $uuid('suggestion')]],
+            ],
+        ];
+    }
+
     /** @return array<string, mixed> */
     private function schemas(): array
     {
@@ -747,12 +926,112 @@ class ApiDocumentation
                 'to' => ['type' => ['integer', 'null']],
                 'path' => ['type' => 'string'],
             ]],
+            ...$this->guestSchemas($wrap, $nullable),
             'Error' => ['type' => 'object', 'properties' => ['message' => ['type' => 'string']]],
             'ValidationError' => ['type' => 'object', 'properties' => [
                 'message' => ['type' => 'string'],
                 'errors' => ['type' => 'object', 'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'string']]],
             ]],
         ];
+    }
+
+    /**
+     * Schemas of the guest share API.
+     *
+     * @param  \Closure(string): array<string, mixed>  $wrap
+     * @param  \Closure(string, string, array<string, mixed>=): array<string, mixed>  $nullable
+     * @return array<string, mixed>
+     */
+    private function guestSchemas(\Closure $wrap, \Closure $nullable): array
+    {
+        $listOf = fn (string $item) => ['type' => 'object', 'properties' => ['data' => ['type' => 'array', 'items' => ['$ref' => "#/components/schemas/{$item}"]]]];
+        $access = ['type' => 'string', 'enum' => ['allowed', 'pending', 'declined', 'none']];
+
+        return [
+            'ShareLink' => ['type' => 'object', 'properties' => ['data' => ['type' => 'object', 'properties' => [
+                'owner_name' => ['type' => 'string'],
+                'limits' => ['type' => 'object', 'description' => 'Form limits: `max_colors`, `max_upload_mb`, `notes_max`, `suggestion_max`, `access_message_max`, `code_length`, `code_minutes`.', 'additionalProperties' => ['type' => 'integer']],
+                'estimate' => ['type' => 'object', 'description' => 'Estimate an STL as the share page does: solid volume (cm³) × `density` × `fill_low`…`fill_high` grams, cost `spool_price` per `spool_grams`, in `currency`.', 'properties' => [
+                    'fill_low' => ['type' => 'number'], 'fill_high' => ['type' => 'number'], 'density' => ['type' => 'number', 'description' => 'g/cm³.'],
+                    'material' => ['type' => 'string'], 'spool_price' => ['type' => 'number'], 'spool_grams' => ['type' => 'integer'], 'currency' => ['type' => 'string'],
+                ]],
+                'sso' => ['type' => 'boolean', 'description' => 'Whether SSO sign-in is available.'],
+            ]]]],
+            'EmailCodeChallenge' => ['type' => 'object', 'properties' => [
+                'challenge' => ['type' => 'string', 'description' => 'Send it back with the code.'],
+                'expires_at' => ['type' => 'string', 'format' => 'date-time'],
+            ]],
+            'GuestSignedIn' => ['type' => 'object', 'properties' => [
+                'token' => ['type' => 'string', 'description' => 'Send as `Authorization: Bearer <token>` on this link\'s guest endpoints.'],
+                'guest' => ['type' => 'object', 'properties' => ['name' => ['type' => 'string'], 'email' => ['type' => 'string']]],
+                'access' => $access,
+            ]],
+            'GuestMeData' => ['type' => 'object', 'properties' => [
+                'name' => ['type' => 'string'],
+                'email' => ['type' => 'string', 'description' => 'The verified email the guest signed in with.'],
+                'access' => $access,
+                'access_requested_at' => $nullable('string', 'When the guest asked for access, if they did.', ['format' => 'date-time']),
+            ]],
+            'GuestMe' => $wrap('GuestMeData'),
+            'GuestNotAllowed' => ['type' => 'object', 'properties' => [
+                'message' => ['type' => 'string'],
+                'access' => $access,
+                'access_requested_at' => $nullable('string', 'When the guest asked for access, if they did.', ['format' => 'date-time']),
+            ]],
+            'GuestColorData' => ['type' => 'object', 'properties' => [
+                'id' => ['type' => 'integer'],
+                'article_name' => ['type' => 'string'],
+                'article_number' => ['type' => 'string'],
+                'material' => $nullable('string', 'Material, such as PLA.'),
+                'color_hex' => $nullable('string', '`#RRGGBB`.'),
+                'color_hex_2' => $nullable('string', 'Second colour of dual-colour filament.'),
+            ]],
+            'GuestColorList' => $listOf('GuestColorData'),
+            'GuestPrintRequestData' => ['type' => 'object', 'description' => 'As PrintRequestData, without the requester, the private note, the read state and the STL download.', 'properties' => [
+                'uuid' => ['type' => 'string', 'format' => 'uuid'],
+                'status' => ['type' => 'string', 'enum' => $this->values(PrintRequestStatus::cases())],
+                'model_url' => $nullable('string', 'Link to the model, when given.'),
+                'stl' => ['type' => ['object', 'null'], 'description' => '`name`, `size` (bytes), `dimensions` (mm) and `volume` (mm³) of the uploaded STL.'],
+                'estimate' => ['type' => ['object', 'null'], 'description' => 'As in PrintRequestData.'],
+                'colors' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/GuestColorData']],
+                'notes' => $nullable('string', 'Your notes.'),
+                'reply' => $nullable('string', 'The owner\'s reply.'),
+                'created_at' => ['type' => 'string', 'format' => 'date-time'],
+                'updated_at' => ['type' => 'string', 'format' => 'date-time'],
+            ]],
+            'GuestPrintRequest' => $wrap('GuestPrintRequestData'),
+            'GuestPrintRequestList' => $listOf('GuestPrintRequestData'),
+            'GuestSuggestionData' => ['type' => 'object', 'properties' => [
+                'uuid' => ['type' => 'string', 'format' => 'uuid'],
+                'status' => ['type' => 'string', 'enum' => $this->values(SuggestionStatus::cases())],
+                'body' => ['type' => 'string'],
+                'messages' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/SuggestionMessageData'], 'description' => 'The owner\'s replies (`from_owner: true`) and your answers, oldest first.'],
+                'created_at' => ['type' => 'string', 'format' => 'date-time'],
+                'updated_at' => ['type' => 'string', 'format' => 'date-time'],
+            ]],
+            'GuestSuggestion' => $wrap('GuestSuggestionData'),
+            'GuestSuggestionList' => $listOf('GuestSuggestionData'),
+            'GuestSuggestionMessage' => $wrap('SuggestionMessageData'),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function exampleGuestPrintRequest(): array
+    {
+        $example = $this->examplePrintRequest();
+
+        return [
+            ...array_diff_key($example, array_flip(['requester_name', 'requester_email', 'private_note', 'read_at'])),
+            'status' => PrintRequestStatus::Accepted->value,
+            'reply' => 'Ready on Friday',
+            'stl' => array_diff_key($example['stl'], ['download_url' => true]),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function exampleGuestSuggestion(): array
+    {
+        return array_diff_key($this->exampleSuggestion(withMessages: true), array_flip(['requester_name', 'requester_email', 'messages_count', 'read_at']));
     }
 
     /** @return array<string, mixed> */

@@ -51,3 +51,19 @@ it('shows the error bodies the API really sends', function () {
     $write = user()->createToken('tablet', ['spools:read', 'spools:write'])->plainTextToken;
     $this->withToken($write)->postJson('/api/v1/spools', [])->assertUnprocessable()->assertJson($example('ValidationFailed'));
 });
+
+it('documents every guest share endpoint', function () {
+    $paths = array_keys(app(ApiDocumentation::class)->spec()['paths']);
+
+    expect($paths)->toContain('/share/{token}', '/share/{token}/email-code', '/share/{token}/email-code/verify',
+        '/share/{token}/me', '/share/{token}/session', '/share/{token}/access-request', '/share/{token}/colors',
+        '/share/{token}/print-requests', '/share/{token}/print-requests/{uuid}', '/share/{token}/suggestions',
+        '/share/{token}/suggestions/{uuid}', '/share/{token}/suggestions/{uuid}/messages', '/share/{token}/sso/exchange');
+});
+
+it('shows the fields of the multipart print request body on the docs page', function () {
+    $operations = collect(app(ApiDocumentation::class)->operationsByTag()['Share link (guests)']);
+
+    expect(collect($operations->firstWhere('id', 'guestSendPrintRequest')['body'])->pluck('name')->all())
+        ->toBe(['stl', 'model_url', 'colors[]', 'notes']);
+});
