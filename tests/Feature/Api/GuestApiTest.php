@@ -82,12 +82,26 @@ it('answers 404 for a link that takes no requests', function () {
 it('stops a guest token when the owner makes a new link', function () {
     $owner = guestOwner();
     $token = guestToken($owner);
-    $this->withToken($token)->getJson(shareApi($owner, '/me'))->assertOk();
+    $oldLink = $owner->share_token;
+    $this->withToken($token)->getJson(shareApi($oldLink, '/me'))->assertOk();
 
     $owner->rotateShareToken();
     app('auth')->forgetGuards();
 
+    // The app keeps calling the link it signed in on.
+    $this->withToken($token)->getJson(shareApi($oldLink, '/me'))->assertUnauthorized();
+    app('auth')->forgetGuards();
     $this->withToken($token)->getJson(shareApi($owner, '/me'))->assertUnauthorized();
+});
+
+it('stops a guest token when the owner stops sharing', function () {
+    $owner = guestOwner();
+    $token = guestToken($owner);
+    $oldLink = $owner->share_token;
+
+    $owner->stopSharing();
+
+    $this->withToken($token)->getJson(shareApi($oldLink, '/me'))->assertUnauthorized();
 });
 
 it('does not accept a guest token on another owner\'s link', function () {

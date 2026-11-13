@@ -668,14 +668,16 @@ class ApiDocumentation
                 ], required: ['challenge', 'code', 'device_name'])]),
             ],
             '/share/{token}/sso/exchange' => [
-                'post' => $publicOperation('guestExchangeSsoCode', 'Trade an SSO sign-in for a guest token', 'Open `/share/{token}/sign-in?app=1` in a browser tab. After signing in it redirects to '
-                    .'`'.config('access.app_scheme').'://share-sign-in?code=<code>` (or `?error=failed` / `?error=no_verified_email`). Send that code here: it works once, for '.GuestExchangeCode::MINUTES.' minutes. '
+                'post' => $publicOperation('guestExchangeSsoCode', 'Trade an SSO sign-in for a guest token', 'Uses PKCE (RFC 7636, S256): make a random `code_verifier` (43–128 characters) and open `/share/{token}/sign-in?app=1&code_challenge=<base64url(SHA-256(code_verifier)), no padding>` in a browser tab. '
+                    .'After signing in it redirects to `'.config('access.app_scheme').'://share-sign-in?code=<code>` (or `?error=failed`, `?error=no_verified_email`, or `?error=invalid_request` without a valid challenge). '
+                    .'Send that code here with the `code_verifier`: it works once, for '.GuestExchangeCode::MINUTES.' minutes, and a wrong verifier uses it up. '
                     .'Works for people not on the list too, so they can ask for access.', [
                         201 => $signedIn,
                     ] + $public(), ['requestBody' => $this->jsonBody([
                         'code' => ['type' => 'string', 'description' => 'The `code` from the redirect into the app.'],
+                        'code_verifier' => ['type' => 'string', 'minLength' => 43, 'maxLength' => 128, 'description' => 'The secret whose SHA-256 was sent as `code_challenge`.'],
                         'device_name' => ['type' => 'string', 'maxLength' => 60],
-                    ], required: ['code', 'device_name'])]),
+                    ], required: ['code', 'code_verifier', 'device_name'])]),
             ],
             '/share/{token}/me' => [
                 'get' => $operation('guestGetMe', 'Who is signed in, and their access', '`access` is `allowed`, `pending` (asked, waiting), `declined` (the owner answered) or `none`. Works for guests not on the list.', [

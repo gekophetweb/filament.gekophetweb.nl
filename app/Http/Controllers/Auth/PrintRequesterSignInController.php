@@ -27,20 +27,27 @@ class PrintRequesterSignInController extends Controller
         $owner = User::where('share_token', $token)->firstOrFail();
         abort_unless($owner->takesPrintRequests(), 404);
         // Started from the Android app (?app=1): the round trip ends in the app instead of on the share page.
+        // The app must send a PKCE code_challenge, so only the app that started it can use the code it gets back.
         $forApp = $request->boolean('app');
+        $challenge = $request->query('code_challenge');
+
+        if ($forApp && ! GuestExchangeCode::isChallenge($challenge)) {
+            return self::appRedirect(['error' => 'invalid_request']);
+        }
+
         $requester = PrintRequester::current();
 
         // Already known (signed in to the app, or as a requester before): nothing to do but go back.
         if ($requester !== null) {
             return $forApp
-                ? self::appRedirect(['code' => GuestExchangeCode::issue($owner, $requester->email, $requester->name)])
+                ? self::appRedirect(['code' => GuestExchangeCode::issue($owner, $requester->email, $requester->name, $challenge)])
                 : redirect()->route(PrintRequester::pageRoute($request->query('return')), $token);
         }
 
         $request->session()->put(PrintRequester::PENDING_SESSION_KEY, $token);
         $request->session()->put(PrintRequester::RETURN_SESSION_KEY, $request->query('return'));
         $forApp
-            ? $request->session()->put(PrintRequester::APP_SESSION_KEY, true)
+            ? $request->session()->put(PrintRequester::APP_SESSION_KEY, $challenge)
             : $request->session()->forget(PrintRequester::APP_SESSION_KEY);
 
         return Socialite::driver(config('services.sso.provider'))->redirect();
@@ -62,7 +69,9 @@ class PrintRequesterSignInController extends Controller
     public static function complete(Request $request, string $token, SocialiteUser $identity): RedirectResponse
     {
         $back = redirect()->route(PrintRequester::pageRoute($request->session()->pull(PrintRequester::RETURN_SESSION_KEY)), $token);
-        $forApp = (bool) $request->session()->pull(PrintRequester::APP_SESSION_KEY);
+        // The app's PKCE code_challenge while the round trip was started from the app.
+        $challenge = $request->session()->pull(PrintRequester::APP_SESSION_KEY);
+        $forApp = GuestExchangeCode::isChallenge($challenge);
         $email = ResolveSsoUser::verifiedEmail($identity);
 
         if ($email === null) {
@@ -79,7 +88,7 @@ class PrintRequesterSignInController extends Controller
             $owner = User::where('share_token', $token)->first();
 
             return $owner
-                ? self::appRedirect(['code' => GuestExchangeCode::issue($owner, $email, $name)])
+                ? self::appRedirect(['code' => GuestExchangeCode::issue($owner, $email, $name, $challenge)])
                 : self::appRedirect(['error' => 'failed']);
         }
 

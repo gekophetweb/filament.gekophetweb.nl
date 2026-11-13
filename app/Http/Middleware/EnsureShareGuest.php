@@ -17,14 +17,23 @@ class EnsureShareGuest
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $owner = self::owner((string) $request->route('token'));
+        $token = (string) $request->route('token');
         $guest = $request->user();
+        $unauthenticated = response()->json(['message' => 'Unauthenticated.'], 401);
 
-        if (! $guest instanceof ShareGuest
-            || (int) $guest->user_id !== (int) $owner->id
-            || ! hash_equals($guest->share_token_hash, ShareGuest::hashShareToken((string) $owner->share_token))) {
-            return response()->json(['message' => 'Unauthenticated.'], 401);
+        // Checked before looking the link up, so a link the owner replaced or stopped answers 401, not 404:
+        // the app is signed out, the link did not vanish for a guest who never had it.
+        if (! $guest instanceof ShareGuest || ! hash_equals($guest->share_token_hash, ShareGuest::hashShareToken($token))) {
+            return $unauthenticated;
         }
+
+        $owner = User::where('share_token', $token)->first();
+
+        if ($owner === null || (int) $guest->user_id !== (int) $owner->id) {
+            return $unauthenticated;
+        }
+
+        abort_unless($owner->takesPrintRequests(), 404);
 
         $request->attributes->set('shareOwner', $owner);
 

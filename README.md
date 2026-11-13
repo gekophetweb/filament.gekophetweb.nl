@@ -266,8 +266,9 @@ It sits behind the same web IP allow-list as the share page (`ALLOWED_IPS_WEB`),
 
 A guest gets a token for their device that only works on the link they signed in on, for a year. A new share
 link (or *Stop sharing*) ends every guest token of the old one; taking someone off the requester list stops them
-at once. An SSO sign-in started from the app (`/share/<token>/sign-in?app=1`) ends in the app at
-`<APP_SCHEME>://share-sign-in` (default `filamentspools`) with a code the app trades for its token.
+at once. An SSO sign-in started from the app (`/share/<token>/sign-in?app=1&code_challenge=…`) ends in the app at
+`<APP_SCHEME>://share-sign-in` (default `filamentspools`) with a code the app trades for its token. The trade
+needs the app's PKCE `code_verifier`, so another app that catches the redirect cannot use the code.
 
 ## Export and import your spools
 

@@ -23,10 +23,12 @@ class SsoExchangeController extends Controller
         $owner = EnsureShareGuest::owner($token);
         $data = $request->validate([
             'code' => ['required', 'string', 'max:100'],
+            // PKCE (RFC 7636): the secret whose SHA-256 the app sent as code_challenge when it started.
+            'code_verifier' => ['required', 'string', 'min:43', 'max:128'],
             'device_name' => ['required', 'string', 'max:60'],
         ]);
 
-        $signedIn = GuestExchangeCode::redeem($owner, $data['code']);
+        $signedIn = GuestExchangeCode::redeem($owner, $data['code'], $data['code_verifier']);
 
         if ($signedIn === null) {
             throw ValidationException::withMessages(['code' => 'That sign-in has expired. Please sign in again.']);

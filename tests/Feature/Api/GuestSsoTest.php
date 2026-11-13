@@ -34,16 +34,26 @@ function exchangeCodeFrom(string $location): string
     return $query['code'];
 }
 
-function exchange(User $owner, string $code): Illuminate\Testing\TestResponse
+/** The secret only the real app knows; the sign-in URL carries its SHA-256 (PKCE, S256). */
+const APP_VERIFIER = 'dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk-the-app-secret';
+
+function appSignInUrl(User $owner, string $verifier = APP_VERIFIER): string
 {
-    return test()->postJson("/api/v1/share/{$owner->share_token}/sso/exchange", ['code' => $code, 'device_name' => 'Pixel 8']);
+    $challenge = rtrim(strtr(base64_encode(hash('sha256', $verifier, true)), '+/', '-_'), '=');
+
+    return route('share.sign-in', [$owner->share_token, 'app' => 1, 'code_challenge' => $challenge]);
+}
+
+function exchange(User $owner, string $code, string $verifier = APP_VERIFIER): Illuminate\Testing\TestResponse
+{
+    return test()->postJson("/api/v1/share/{$owner->share_token}/sso/exchange", ['code' => $code, 'code_verifier' => $verifier, 'device_name' => 'Pixel 8']);
 }
 
 it('ends an app sign-in in the app with a code that exchanges for a guest token', function () {
     $owner = ssoOwner();
     Socialite::fake('oidc', guestIdentity('Sam@Example.com'));
 
-    $this->get(route('share.sign-in', [$owner->share_token, 'app' => 1]))->assertRedirect();
+    $this->get(appSignInUrl($owner))->assertRedirect();
     $location = $this->get(route('sso.callback'))->assertRedirect()->headers->get('Location');
 
     $response = exchange($owner, exchangeCodeFrom($location))->assertCreated()
@@ -58,7 +68,7 @@ it('lets someone who is not on the list sign in from the app, to ask for access'
     $owner = ssoOwner();
     Socialite::fake('oidc', guestIdentity('robin@example.org'));
 
-    $this->get(route('share.sign-in', [$owner->share_token, 'app' => 1]));
+    $this->get(appSignInUrl($owner));
     $location = $this->get(route('sso.callback'))->headers->get('Location');
 
     exchange($owner, exchangeCodeFrom($location))->assertCreated()->assertJsonPath('access', 'none');
@@ -68,7 +78,7 @@ it('sends an already signed-in browser straight back to the app', function () {
     $owner = ssoOwner();
     $this->withSession([PrintRequester::SESSION_KEY => ['email' => 'sam@example.com', 'name' => 'Sam']]);
 
-    $location = $this->get(route('share.sign-in', [$owner->share_token, 'app' => 1]))->assertRedirect()->headers->get('Location');
+    $location = $this->get(appSignInUrl($owner))->assertRedirect()->headers->get('Location');
 
     exchange($owner, exchangeCodeFrom($location))->assertCreated()->assertJsonPath('guest.email', 'sam@example.com');
 });
@@ -77,7 +87,7 @@ it('uses an exchange code only once and only for its own link', function () {
     $owner = ssoOwner();
     $other = ssoOwner();
     Socialite::fake('oidc', guestIdentity('sam@example.com'));
-    $this->get(route('share.sign-in', [$owner->share_token, 'app' => 1]));
+    $this->get(appSignInUrl($owner));
     $code = exchangeCodeFrom($this->get(route('sso.callback'))->headers->get('Location'));
 
     exchange($other, $code)->assertUnprocessable()->assertJsonValidationErrors('code');
@@ -89,7 +99,7 @@ it('uses an exchange code only once and only for its own link', function () {
 it('expires the exchange code after two minutes', function () {
     $owner = ssoOwner();
     Socialite::fake('oidc', guestIdentity('sam@example.com'));
-    $this->get(route('share.sign-in', [$owner->share_token, 'app' => 1]));
+    $this->get(appSignInUrl($owner));
     $code = exchangeCodeFrom($this->get(route('sso.callback'))->headers->get('Location'));
 
     $this->travel(3)->minutes();
@@ -101,7 +111,7 @@ it('reports a sign-in without a verified email to the app', function () {
     $owner = ssoOwner();
     Socialite::fake('oidc', guestIdentity('sam@example.com', ['email_verified' => false]));
 
-    $this->get(route('share.sign-in', [$owner->share_token, 'app' => 1]));
+    $this->get(appSignInUrl($owner));
 
     expect($this->get(route('sso.callback'))->headers->get('Location'))
         ->toBe('filamentspools://share-sign-in?error=no_verified_email');
@@ -111,10 +121,30 @@ it('leaves web sign-ins on the share page as before', function () {
     $owner = ssoOwner();
     Socialite::fake('oidc', guestIdentity('sam@example.com'));
 
-    $this->get(route('share.sign-in', [$owner->share_token, 'app' => 1]));
+    $this->get(appSignInUrl($owner));
     $this->get(route('sso.callback'));
     $this->flushSession();
 
     $this->get(route('share.sign-in', $owner->share_token));
     $this->get(route('sso.callback'))->assertRedirect($owner->shareUrl());
+});
+
+it('gives no token to an app that caught the redirect without the secret', function () {
+    $owner = ssoOwner();
+    Socialite::fake('oidc', guestIdentity('sam@example.com'));
+    $this->get(appSignInUrl($owner));
+    $code = exchangeCodeFrom($this->get(route('sso.callback'))->headers->get('Location'));
+
+    exchange($owner, $code, 'some-other-apps-guess-at-the-secret-0123456789abcdef')->assertUnprocessable()->assertJsonValidationErrors('code');
+    // A wrong secret uses the code up, so the attacker gets no second try and the code is gone.
+    exchange($owner, $code)->assertUnprocessable();
+    expect(ShareGuest::count())->toBe(0);
+});
+
+it('refuses an app sign-in without a code challenge', function () {
+    $owner = ssoOwner();
+    $this->withSession([PrintRequester::SESSION_KEY => ['email' => 'sam@example.com', 'name' => 'Sam']]);
+
+    expect($this->get(route('share.sign-in', [$owner->share_token, 'app' => 1]))->headers->get('Location'))
+        ->toBe('filamentspools://share-sign-in?error=invalid_request');
 });
