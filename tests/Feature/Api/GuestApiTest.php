@@ -2,12 +2,18 @@
 
 use App\Enums\AccessRequestStatus;
 use App\Models\AccessRequest;
+use App\Models\FilamentProduct;
+use App\Models\PrintRequest;
 use App\Models\ShareGuest;
+use App\Models\Spool;
 use App\Models\User;
 use App\Notifications\AccessRequested;
+use App\Notifications\PrintRequestReceived;
 use App\Notifications\PrintRequesterCode;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 
 /** An owner whose share link takes requests from the given list. */
@@ -230,4 +236,108 @@ it('never verifies a challenge for an email that is not allowed', function () {
             ->assertUnprocessable();
     }
     expect(ShareGuest::count())->toBe(0);
+});
+
+/** A filament the owner has an active spool of, so the share link offers it. */
+function inStockColor(User $owner, array $attributes = []): FilamentProduct
+{
+    $product = FilamentProduct::factory()->create($attributes);
+    Spool::factory()->for($owner)->create(['filament_product_id' => $product->id]);
+
+    return $product;
+}
+
+it('answers 403 with the access state on allowed-only routes', function () {
+    $owner = guestOwner();
+
+    $this->withToken(guestToken($owner, 'robin@example.org'))->getJson(shareApi($owner, '/colors'))
+        ->assertForbidden()
+        ->assertJsonPath('access', 'none');
+});
+
+it('stops a guest taken off the list at once', function () {
+    $owner = guestOwner();
+    $token = guestToken($owner);
+    $this->withToken($token)->getJson(shareApi($owner, '/print-requests'))->assertOk();
+
+    $owner->forceFill(['print_requester_emails' => 'someone@example.com'])->save();
+    app('auth')->forgetGuards();
+
+    $this->withToken($token)->getJson(shareApi($owner, '/print-requests'))->assertForbidden();
+});
+
+it('lists only in-stock colours, without prices or counts', function () {
+    $owner = guestOwner();
+    $jade = inStockColor($owner, ['article_name' => 'Jade White', 'color_hex' => '#FFFFFF']);
+    FilamentProduct::factory()->create(['article_name' => 'Not stocked']);
+
+    $response = $this->withToken(guestToken($owner))->getJson(shareApi($owner, '/colors'))->assertOk();
+
+    expect($response->json('data.*.article_name'))->toBe(['Jade White'])
+        ->and(array_keys($response->json('data.0')))->toEqualCanonicalizing(['id', 'article_name', 'article_number', 'material', 'color_hex', 'color_hex_2'])
+        ->and($response->json('data.0.id'))->toBe($jade->id);
+});
+
+it('sends a print request with an STL and colours', function () {
+    Storage::fake('local');
+    Notification::fake();
+    $owner = guestOwner();
+    $jade = inStockColor($owner);
+
+    $response = $this->withToken(guestToken($owner, 'sam@example.com', 'Sam'))->post(shareApi($owner, '/print-requests'), [
+        'stl' => UploadedFile::fake()->createWithContent('cube.stl', 'solid cube'),
+        'colors' => [$jade->id],
+        'notes' => 'Two please',
+    ], ['Accept' => 'application/json'])->assertCreated();
+
+    $response->assertJsonPath('data.stl.name', 'cube.stl')
+        ->assertJsonPath('data.colors.0.id', $jade->id)
+        ->assertJsonPath('data.notes', 'Two please')
+        ->assertJsonPath('data.status', 'open')
+        ->assertJsonMissingPath('data.private_note')
+        ->assertJsonMissingPath('data.read_at')
+        ->assertJsonMissingPath('data.stl.download_url');
+    $printRequest = PrintRequest::sole();
+    expect($printRequest)->requester_name->toBe('Sam')->requester_email->toBe('sam@example.com');
+    Storage::disk('local')->assertExists($printRequest->stl_path);
+    Notification::assertSentTo($owner, PrintRequestReceived::class);
+});
+
+it('refuses a request without an STL or link, a non-STL file, or a colour that is not in stock', function () {
+    Storage::fake('local');
+    $owner = guestOwner();
+    $token = guestToken($owner);
+    $notStocked = FilamentProduct::factory()->create();
+    $send = fn (array $data) => $this->withToken($token)->post(shareApi($owner, '/print-requests'), $data, ['Accept' => 'application/json']);
+
+    $send(['notes' => 'Nothing'])->assertUnprocessable()->assertJsonValidationErrors(['stl', 'model_url']);
+    $send(['stl' => UploadedFile::fake()->create('model.obj', 10)])->assertUnprocessable()->assertJsonValidationErrors('stl');
+    config(['access.print_request_max_upload_mb' => 1]);
+    $send(['stl' => UploadedFile::fake()->create('big.stl', 1025)])->assertUnprocessable()->assertJsonValidationErrors('stl');
+    $send(['model_url' => 'https://example.com/m', 'colors' => [$notStocked->id]])->assertUnprocessable()->assertJsonValidationErrors('colors.0');
+
+    expect(PrintRequest::count())->toBe(0)->and(Storage::disk('local')->allFiles())->toBe([]);
+});
+
+it('shows a guest only their own requests, matching email case-insensitively', function () {
+    $owner = guestOwner('sam@example.com');
+    PrintRequest::factory()->for($owner)->create(['requester_email' => 'sam@example.com', 'model_url' => 'https://example.com/mine', 'private_note' => 'secret']);
+    PrintRequest::factory()->for($owner)->create(['requester_email' => 'eve@example.com', 'model_url' => 'https://example.com/eve']);
+
+    $response = $this->withToken(guestToken($owner, 'Sam@Example.com'))->getJson(shareApi($owner, '/print-requests'))->assertOk();
+
+    expect($response->json('data.*.model_url'))->toBe(['https://example.com/mine'])
+        ->and($response->json('data.0'))->not->toHaveKeys(['private_note', 'read_at', 'requester_email']);
+});
+
+it('deletes only the guest\'s own request', function () {
+    $owner = guestOwner();
+    $mine = PrintRequest::factory()->for($owner)->create(['requester_email' => 'sam@example.com']);
+    $eves = PrintRequest::factory()->for($owner)->create(['requester_email' => 'eve@example.com']);
+    $token = guestToken($owner);
+
+    $this->withToken($token)->deleteJson(shareApi($owner, "/print-requests/{$eves->uuid}"))->assertNotFound();
+    $this->withToken($token)->deleteJson(shareApi($owner, "/print-requests/{$mine->uuid}"))->assertNoContent();
+
+    expect(PrintRequest::pluck('id')->all())->toBe([$eves->id]);
 });
