@@ -53,3 +53,6 @@ Route::middleware(['ip:api', 'auth-failures', 'throttle-ip:api-ip', 'auth:sanctu
         Route::post('/access-requests/{id}/decline', [AccessRequestController::class, 'decline'])->whereNumber('id');
     });
 });
+
+// Guests on a share link (the Android app): /api/v1/share/{token}/...
+require __DIR__."/api-share.php";

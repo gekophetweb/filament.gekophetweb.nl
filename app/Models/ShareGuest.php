@@ -45,11 +45,12 @@ class ShareGuest extends Model implements AuthenticatableContract
      */
     public static function for(User $owner, string $email, string $name): self
     {
-        $guest = self::query()->firstOrNew([
+        $key = [
             'user_id' => $owner->id,
             'email' => Str::lower($email),
             'share_token_hash' => self::hashShareToken((string) $owner->share_token),
-        ]);
+        ];
+        $guest = self::query()->where($key)->first() ?? (new self)->forceFill($key);
         $guest->name = Str::limit($name ?: Str::lower($email), 100, '');
         $guest->save();
 

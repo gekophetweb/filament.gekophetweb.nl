@@ -1,7 +1,9 @@
 <?php
 
 use App\Http\Middleware\EnsureIpAllowed;
+use App\Http\Middleware\EnsureGuestAllowed;
 use App\Http\Middleware\EnsureOwnerToken;
+use App\Http\Middleware\EnsureShareGuest;
 use App\Http\Middleware\EnsureSetupComplete;
 use App\Http\Middleware\ThrottleAuthFailures;
 use App\Http\Middleware\ThrottleBeforeAuth;
@@ -44,6 +46,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
             'owner' => EnsureOwnerToken::class,
+            'share-guest' => EnsureShareGuest::class,
+            'guest-allowed' => EnsureGuestAllowed::class,
         ]);
 
         // Laravel sorts route middleware by priority and would otherwise run auth
