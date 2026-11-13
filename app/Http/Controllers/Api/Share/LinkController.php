@@ -2,13 +2,13 @@
 
 namespace App\Http\Controllers\Api\Share;
 
-use App\Http\Controllers\Auth\PrintRequesterEmailCodeController;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnsureShareGuest;
 use App\Models\AccessRequest;
 use App\Models\PrintRequest;
 use App\Models\Suggestion;
 use App\Support\FilamentEstimate;
+use App\Support\RequesterCode;
 use Illuminate\Http\JsonResponse;
 
 /**
@@ -29,8 +29,8 @@ class LinkController extends Controller
                 'notes_max' => 2000,
                 'suggestion_max' => Suggestion::MAX_LENGTH,
                 'access_message_max' => AccessRequest::MAX_MESSAGE_LENGTH,
-                'code_length' => PrintRequesterEmailCodeController::CODE_LENGTH,
-                'code_minutes' => PrintRequesterEmailCodeController::CODE_MINUTES,
+                'code_length' => RequesterCode::LENGTH,
+                'code_minutes' => RequesterCode::MINUTES,
             ],
             'estimate' => [
                 'fill_low' => FilamentEstimate::FILL_LOW,

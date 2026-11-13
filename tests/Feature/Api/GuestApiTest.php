@@ -5,6 +5,8 @@ use App\Models\AccessRequest;
 use App\Models\ShareGuest;
 use App\Models\User;
 use App\Notifications\AccessRequested;
+use App\Notifications\PrintRequesterCode;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
 
@@ -140,4 +142,92 @@ it('signs out by deleting only this token', function () {
     $this->withToken($phone)->getJson(shareApi($owner, '/me'))->assertUnauthorized();
     app('auth')->forgetGuards();
     $this->withToken($tablet)->getJson(shareApi($owner, '/me'))->assertOk();
+});
+
+/** Ask for a code like the app does; returns the challenge. */
+function askForCode(User $owner, string $email = 'sam@example.com', string $name = 'Sam'): string
+{
+    return test()->postJson(shareApi($owner, '/email-code'), ['name' => $name, 'email' => $email])
+        ->assertAccepted()->json('challenge');
+}
+
+/** The code mailed to this email, read from the faked notification. */
+function mailedCode(string $email = 'sam@example.com'): string
+{
+    $code = null;
+    Notification::assertSentOnDemand(PrintRequesterCode::class, function (PrintRequesterCode $notification, array $channels, AnonymousNotifiable $notifiable) use ($email, &$code) {
+        if (array_key_exists($email, $notifiable->routes['mail'])) {
+            $code = $notification->code;
+        }
+
+        return $code !== null;
+    });
+
+    return $code;
+}
+
+it('answers the same for allowed and unknown emails, and mails only allowed ones', function () {
+    Notification::fake();
+    $owner = guestOwner();
+
+    $allowed = $this->postJson(shareApi($owner, '/email-code'), ['name' => 'Sam', 'email' => 'sam@example.com'])->assertAccepted();
+    $unknown = $this->postJson(shareApi($owner, '/email-code'), ['name' => 'Eve', 'email' => 'eve@example.com'])->assertAccepted();
+
+    expect(array_keys($allowed->json()))->toBe(array_keys($unknown->json()))
+        ->and($allowed->json('challenge'))->toHaveLength(40)
+        ->and($allowed->json('challenge'))->not->toBe($unknown->json('challenge'));
+    Notification::assertSentOnDemandTimes(PrintRequesterCode::class, 1);
+    mailedCode('sam@example.com');
+});
+
+it('issues a guest token for the right code', function () {
+    Notification::fake();
+    $owner = guestOwner();
+    $challenge = askForCode($owner, 'Sam@Example.com');
+
+    $response = $this->postJson(shareApi($owner, '/email-code/verify'), ['challenge' => $challenge, 'code' => mailedCode('sam@example.com'), 'device_name' => 'Pixel 8'])
+        ->assertCreated()
+        ->assertJsonPath('guest.email', 'sam@example.com')
+        ->assertJsonPath('guest.name', 'Sam')
+        ->assertJsonPath('access', 'allowed');
+
+    $this->withToken($response->json('token'))->getJson(shareApi($owner, '/me'))->assertOk()->assertJsonPath('data.email', 'sam@example.com');
+});
+
+it('refuses a wrong code and stops after five attempts', function () {
+    Notification::fake();
+    $owner = guestOwner();
+    $challenge = askForCode($owner);
+    $verify = fn (string $code) => $this->postJson(shareApi($owner, '/email-code/verify'), ['challenge' => $challenge, 'code' => $code, 'device_name' => 'Pixel']);
+    $wrong = mailedCode() === '000000' ? '111111' : '000000';
+
+    foreach (range(1, 5) as $attempt) {
+        $verify($wrong)->assertUnprocessable()->assertJsonValidationErrors(['code' => 'not right']);
+    }
+
+    $verify(mailedCode())->assertUnprocessable()->assertJsonValidationErrors(['code' => 'expired']);
+    expect(ShareGuest::count())->toBe(0);
+});
+
+it('refuses an expired challenge', function () {
+    Notification::fake();
+    $owner = guestOwner();
+    $challenge = askForCode($owner);
+
+    $this->travel(16)->minutes();
+
+    $this->postJson(shareApi($owner, '/email-code/verify'), ['challenge' => $challenge, 'code' => mailedCode(), 'device_name' => 'Pixel'])
+        ->assertUnprocessable()->assertJsonValidationErrors(['code' => 'expired']);
+});
+
+it('never verifies a challenge for an email that is not allowed', function () {
+    Notification::fake();
+    $owner = guestOwner();
+    $challenge = askForCode($owner, 'eve@example.com', 'Eve');
+
+    foreach (['000000', '123456', '999999'] as $code) {
+        $this->postJson(shareApi($owner, '/email-code/verify'), ['challenge' => $challenge, 'code' => $code, 'device_name' => 'Pixel'])
+            ->assertUnprocessable();
+    }
+    expect(ShareGuest::count())->toBe(0);
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Share\EmailCodeController;
 use App\Http\Controllers\Api\Share\GuestController;
 use App\Http\Controllers\Api\Share\LinkController;
 use Illuminate\Support\Facades\Route;
@@ -11,6 +12,8 @@ Route::prefix('share/{token}')
     ->middleware(['ip:web', 'auth-failures', 'throttle-ip:api-ip'])
     ->group(function () {
         Route::get('/', LinkController::class)->middleware('throttle:share');
+        Route::post('/email-code', [EmailCodeController::class, 'send'])->middleware('throttle:print-request-code');
+        Route::post('/email-code/verify', [EmailCodeController::class, 'verify'])->middleware('throttle:login');
 
         Route::middleware(['auth:sanctum', 'abilities:share:guest', 'share-guest'])->group(function () {
             Route::get('/me', [GuestController::class, 'me'])->middleware('throttle:share');
