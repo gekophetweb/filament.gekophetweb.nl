@@ -23,6 +23,9 @@ final readonly class PrintRequester
     /** Session key holding which share page to return to after the SSO round trip. */
     public const RETURN_SESSION_KEY = 'print_requester_return';
 
+    /** Session key set while an SSO round trip started from the Android app, which it then ends in. */
+    public const APP_SESSION_KEY = 'print_requester_app';
+
     /** Share pages a sign-in can return to, by the "return" value the forms send; anything else is the print request page. */
     private const PAGES = ['suggestions' => 'share.suggestions'];
 

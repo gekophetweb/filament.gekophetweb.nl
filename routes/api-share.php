@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Share\EmailCodeController;
 use App\Http\Controllers\Api\Share\GuestController;
 use App\Http\Controllers\Api\Share\LinkController;
 use App\Http\Controllers\Api\Share\PrintRequestController;
+use App\Http\Controllers\Api\Share\SsoExchangeController;
 use App\Http\Controllers\Api\Share\SuggestionController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,6 +17,7 @@ Route::prefix('share/{token}')
         Route::get('/', LinkController::class)->middleware('throttle:share');
         Route::post('/email-code', [EmailCodeController::class, 'send'])->middleware('throttle:print-request-code');
         Route::post('/email-code/verify', [EmailCodeController::class, 'verify'])->middleware('throttle:login');
+        Route::post('/sso/exchange', SsoExchangeController::class)->middleware('throttle:login');
 
         Route::middleware(['auth:sanctum', 'abilities:share:guest', 'share-guest'])->group(function () {
             Route::get('/me', [GuestController::class, 'me'])->middleware('throttle:share');

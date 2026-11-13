@@ -51,4 +51,7 @@ return [
     // Active API/MCP tokens one user may have at the same time.
     'max_tokens_per_user' => (int) env('MAX_TOKENS_PER_USER', 10),
 
+    // URL scheme of the Android app: an SSO sign-in started from the app ends at <scheme>://share-sign-in.
+    'app_scheme' => env('APP_SCHEME', 'filamentspools'),
+
 ];
