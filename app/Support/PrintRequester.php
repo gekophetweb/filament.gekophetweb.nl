@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\ShareGuest;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
@@ -39,6 +40,11 @@ final readonly class PrintRequester
     {
         $user = Auth::user();
         if ($user instanceof User && $user->email) {
+            return new self($user->email, $user->name);
+        }
+
+        // A guest signed in through the share API (the app) has no session, only its token.
+        if ($user instanceof ShareGuest) {
             return new self($user->email, $user->name);
         }
 

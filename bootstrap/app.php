@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureIpAllowed;
+use App\Http\Middleware\EnsureOwnerToken;
 use App\Http\Middleware\EnsureSetupComplete;
 use App\Http\Middleware\ThrottleAuthFailures;
 use App\Http\Middleware\ThrottleBeforeAuth;
@@ -42,6 +43,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'throttle-ip' => ThrottleBeforeAuth::class,
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
+            'owner' => EnsureOwnerToken::class,
         ]);
 
         // Laravel sorts route middleware by priority and would otherwise run auth

@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Route;
 Route::post('/pair', PairController::class)
     ->middleware(['ip:api', 'auth-failures', 'throttle-ip:api-ip', 'throttle:token-exchange'])->name('api.pair');
 
-Route::middleware(['ip:api', 'auth-failures', 'throttle-ip:api-ip', 'auth:sanctum'])->group(function () {
+Route::middleware(['ip:api', 'auth-failures', 'throttle-ip:api-ip', 'auth:sanctum', 'owner'])->group(function () {
     Route::get('/me', MeController::class)->middleware('throttle:api-read');
 
     Route::middleware(['ability:spools:read', 'throttle:api-read'])->group(function () {
