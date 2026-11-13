@@ -6,10 +6,12 @@ use App\Models\FilamentProduct;
 use App\Models\PrintRequest;
 use App\Models\ShareGuest;
 use App\Models\Spool;
+use App\Models\Suggestion;
 use App\Models\User;
 use App\Notifications\AccessRequested;
 use App\Notifications\PrintRequestReceived;
 use App\Notifications\PrintRequesterCode;
+use App\Notifications\SuggestionReceived;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
@@ -340,4 +342,69 @@ it('deletes only the guest\'s own request', function () {
     $this->withToken($token)->deleteJson(shareApi($owner, "/print-requests/{$mine->uuid}"))->assertNoContent();
 
     expect(PrintRequest::pluck('id')->all())->toBe([$eves->id]);
+});
+
+it('sends a suggestion and notifies the owner', function () {
+    Notification::fake();
+    $owner = guestOwner();
+
+    $this->withToken(guestToken($owner, 'sam@example.com', 'Sam'))->postJson(shareApi($owner, '/suggestions'), ['body' => ' Glow-in-the-dark PLA? '])
+        ->assertCreated()
+        ->assertJsonPath('data.body', 'Glow-in-the-dark PLA?')
+        ->assertJsonPath('data.status', 'open')
+        ->assertJsonPath('data.messages', []);
+
+    expect(Suggestion::sole())->requester_email->toBe('sam@example.com')->requester_name->toBe('Sam');
+    Notification::assertSentTo($owner, SuggestionReceived::class);
+});
+
+it('lists own suggestions with their conversation', function () {
+    $owner = guestOwner();
+    $mine = Suggestion::factory()->for($owner)->create(['requester_email' => 'sam@example.com', 'body' => 'Mine']);
+    $mine->addMessage('Good idea', fromOwner: true);
+    $mine->addMessage('Thanks!', fromOwner: false);
+    Suggestion::factory()->for($owner)->create(['requester_email' => 'eve@example.com', 'body' => 'Eve\'s']);
+
+    $response = $this->withToken(guestToken($owner))->getJson(shareApi($owner, '/suggestions'))->assertOk();
+
+    expect($response->json('data.*.body'))->toBe(['Mine'])
+        ->and($response->json('data.0.messages.*.body'))->toBe(['Good idea', 'Thanks!'])
+        ->and($response->json('data.0.messages.*.from_owner'))->toBe([true, false])
+        ->and($response->json('data.0'))->not->toHaveKeys(['read_at', 'requester_email']);
+});
+
+it('answers in the conversation of an own suggestion only', function () {
+    Notification::fake();
+    $owner = guestOwner();
+    $mine = Suggestion::factory()->for($owner)->create(['requester_email' => 'sam@example.com']);
+    $eves = Suggestion::factory()->for($owner)->create(['requester_email' => 'eve@example.com']);
+    $token = guestToken($owner);
+
+    $this->withToken($token)->postJson(shareApi($owner, "/suggestions/{$mine->uuid}/messages"), ['body' => 'More colours too'])
+        ->assertCreated()
+        ->assertJsonPath('data.from_owner', false)
+        ->assertJsonPath('data.body', 'More colours too');
+    $this->withToken($token)->postJson(shareApi($owner, "/suggestions/{$eves->uuid}/messages"), ['body' => 'Hi'])->assertNotFound();
+
+    expect($mine->messages()->count())->toBe(1)->and($eves->messages()->count())->toBe(0);
+    Notification::assertSentTo($owner, SuggestionReceived::class);
+});
+
+it('deletes an own suggestion', function () {
+    $owner = guestOwner();
+    $mine = Suggestion::factory()->for($owner)->create(['requester_email' => 'sam@example.com']);
+    $eves = Suggestion::factory()->for($owner)->create(['requester_email' => 'eve@example.com']);
+    $token = guestToken($owner);
+
+    $this->withToken($token)->deleteJson(shareApi($owner, "/suggestions/{$eves->uuid}"))->assertNotFound();
+    $this->withToken($token)->deleteJson(shareApi($owner, "/suggestions/{$mine->uuid}"))->assertNoContent();
+
+    expect(Suggestion::pluck('id')->all())->toBe([$eves->id]);
+});
+
+it('requires a body', function () {
+    $owner = guestOwner();
+
+    $this->withToken(guestToken($owner))->postJson(shareApi($owner, '/suggestions'), ['body' => ''])
+        ->assertUnprocessable()->assertJsonValidationErrors('body');
 });

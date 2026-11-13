@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Share\EmailCodeController;
 use App\Http\Controllers\Api\Share\GuestController;
 use App\Http\Controllers\Api\Share\LinkController;
 use App\Http\Controllers\Api\Share\PrintRequestController;
+use App\Http\Controllers\Api\Share\SuggestionController;
 use Illuminate\Support\Facades\Route;
 
 // The share link for guests, mostly from the Android app: prefix /api/v1/share/{token} (required from routes/api.php).
@@ -26,6 +27,11 @@ Route::prefix('share/{token}')
                 Route::get('/print-requests', [PrintRequestController::class, 'index'])->middleware('throttle:share');
                 Route::post('/print-requests', [PrintRequestController::class, 'store'])->middleware('throttle:print-request');
                 Route::delete('/print-requests/{uuid}', [PrintRequestController::class, 'destroy'])->whereUuid('uuid')->middleware('throttle:share');
+
+                Route::get('/suggestions', [SuggestionController::class, 'index'])->middleware('throttle:share');
+                Route::post('/suggestions', [SuggestionController::class, 'store'])->middleware('throttle:suggestion');
+                Route::post('/suggestions/{uuid}/messages', [SuggestionController::class, 'answer'])->whereUuid('uuid')->middleware('throttle:suggestion');
+                Route::delete('/suggestions/{uuid}', [SuggestionController::class, 'destroy'])->whereUuid('uuid')->middleware('throttle:share');
             });
         });
     });
