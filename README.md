@@ -159,7 +159,8 @@ the log, without a link.
 ### Updating
 
 [docker/update.sh](docker/update.sh) updates the server to the latest commit of its branch. It does
-nothing when there is nothing new. Otherwise it backs up the database, fast-forwards the code, builds
+nothing when there is nothing new, except pulling `cloudflare/cloudflared:latest` and restarting the
+tunnel when a newer cloudflared is out (that image is not pinned). Otherwise it backs up the database, fast-forwards the code, builds
 the images, runs the migrations with the new image while the old containers keep serving, then starts
 the new containers and waits until they are healthy.
 
