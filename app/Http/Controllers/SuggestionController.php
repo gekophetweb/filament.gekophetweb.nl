@@ -2,9 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\AnswerSuggestion;
+use App\Actions\SubmitSuggestion;
 use App\Models\Suggestion;
 use App\Models\User;
-use App\Notifications\SuggestionReceived;
 use App\Support\PrintRequester;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -36,7 +37,7 @@ class SuggestionController extends Controller
             ->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
-    public function store(Request $request, string $token): RedirectResponse
+    public function store(Request $request, string $token, SubmitSuggestion $submit): RedirectResponse
     {
         [$owner, $requester] = $this->allowedRequester($token);
 
@@ -48,16 +49,7 @@ class SuggestionController extends Controller
             'body' => ['required', 'string', 'max:'.Suggestion::MAX_LENGTH],
         ], ['body.required' => 'Write your suggestion first.']);
 
-        $suggestion = new Suggestion([
-            'requester_name' => $requester->name ?: $requester->email,
-            'requester_email' => Str::lower($requester->email),
-            'body' => trim($data['body']),
-        ]);
-        $suggestion->user()->associate($owner)->save();
-
-        if ($owner->emails_print_requests && $owner->email) {
-            $owner->notify(new SuggestionReceived($suggestion));
-        }
+        $submit->handle($owner, $requester->email, $requester->name, $data['body']);
 
         return redirect()->route('share.suggestions', $token)->with('suggestion_sent', true);
     }
@@ -65,7 +57,7 @@ class SuggestionController extends Controller
     /**
      * The requester answers in the conversation on one of their own suggestions.
      */
-    public function answer(Request $request, string $token, string $suggestion): RedirectResponse
+    public function answer(Request $request, string $token, string $suggestion, AnswerSuggestion $answerSuggestion): RedirectResponse
     {
         [$owner, $requester] = $this->allowedRequester($token);
 
@@ -80,11 +72,7 @@ class SuggestionController extends Controller
             'body' => ['required', 'string', 'max:'.Suggestion::MAX_LENGTH],
         ], ['body.required' => 'Write your answer first.']);
 
-        $answer = $own->addMessage($data['body'], fromOwner: false);
-
-        if ($owner->emails_print_requests && $owner->email) {
-            $owner->notify(new SuggestionReceived($own, $answer));
-        }
+        $answerSuggestion->handle($owner, $own, $data['body']);
 
         return redirect()->route('share.suggestions', $token)->withFragment("suggestion-{$own->uuid}")->with('answer_sent', $own->uuid);
     }

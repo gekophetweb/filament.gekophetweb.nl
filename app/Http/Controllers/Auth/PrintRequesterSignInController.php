@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Actions\Auth\ResolveSsoUser;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\GuestExchangeCode;
 use App\Support\PrintRequester;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,16 +26,41 @@ class PrintRequesterSignInController extends Controller
     {
         $owner = User::where('share_token', $token)->firstOrFail();
         abort_unless($owner->takesPrintRequests(), 404);
+        // Started from the Android app (?app=1): the round trip ends in the app instead of on the share page.
+        // The app must send a PKCE code_challenge, so only the app that started it can use the code it gets back.
+        $forApp = $request->boolean('app');
+        $challenge = $request->query('code_challenge');
 
-        // Already known (signed in to the app, or as a requester before): nothing to do.
-        if (PrintRequester::current() !== null) {
-            return redirect()->route(PrintRequester::pageRoute($request->query('return')), $token);
+        if ($forApp && ! GuestExchangeCode::isChallenge($challenge)) {
+            return self::appRedirect(['error' => 'invalid_request']);
+        }
+
+        $requester = PrintRequester::current();
+
+        // Already known (signed in to the app, or as a requester before): nothing to do but go back.
+        if ($requester !== null) {
+            return $forApp
+                ? self::appRedirect(['code' => GuestExchangeCode::issue($owner, $requester->email, $requester->name, $challenge)])
+                : redirect()->route(PrintRequester::pageRoute($request->query('return')), $token);
         }
 
         $request->session()->put(PrintRequester::PENDING_SESSION_KEY, $token);
         $request->session()->put(PrintRequester::RETURN_SESSION_KEY, $request->query('return'));
+        $forApp
+            ? $request->session()->put(PrintRequester::APP_SESSION_KEY, $challenge)
+            : $request->session()->forget(PrintRequester::APP_SESSION_KEY);
 
         return Socialite::driver(config('services.sso.provider'))->redirect();
+    }
+
+    /**
+     * Back into the Android app, for example filamentspools://share-sign-in?code=...
+     *
+     * @param  array<string, string>  $query
+     */
+    public static function appRedirect(array $query): RedirectResponse
+    {
+        return redirect()->away(config('access.app_scheme').'://share-sign-in?'.http_build_query($query));
     }
 
     /**
@@ -43,16 +69,31 @@ class PrintRequesterSignInController extends Controller
     public static function complete(Request $request, string $token, SocialiteUser $identity): RedirectResponse
     {
         $back = redirect()->route(PrintRequester::pageRoute($request->session()->pull(PrintRequester::RETURN_SESSION_KEY)), $token);
+        // The app's PKCE code_challenge while the round trip was started from the app.
+        $challenge = $request->session()->pull(PrintRequester::APP_SESSION_KEY);
+        $forApp = GuestExchangeCode::isChallenge($challenge);
         $email = ResolveSsoUser::verifiedEmail($identity);
 
         if ($email === null) {
             Log::warning('Print requester sign-in without a verified email', ['ip' => $request->ip()]);
 
-            return $back->with('print_requester_error', 'Your account has no verified email address, so you cannot sign in to send a request.');
+            return $forApp
+                ? self::appRedirect(['error' => 'no_verified_email'])
+                : $back->with('print_requester_error', 'Your account has no verified email address, so you cannot sign in to send a request.');
+        }
+
+        $name = $identity->getName() ?: Str::before($email, '@');
+
+        if ($forApp) {
+            $owner = User::where('share_token', $token)->first();
+
+            return $owner
+                ? self::appRedirect(['code' => GuestExchangeCode::issue($owner, $email, $name, $challenge)])
+                : self::appRedirect(['error' => 'failed']);
         }
 
         $request->session()->regenerate();
-        (new PrintRequester($email, $identity->getName() ?: Str::before($email, '@')))->remember();
+        (new PrintRequester($email, $name))->remember();
 
         return $back;
     }

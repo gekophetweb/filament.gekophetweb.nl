@@ -12,8 +12,6 @@ class PrintRequestResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $estimate = $this->filamentEstimate();
-
         return [
             'uuid' => $this->uuid,
             'status' => $this->status->value,
@@ -27,13 +25,7 @@ class PrintRequestResource extends JsonResource
                 'volume' => $this->stl_volume,
                 'download_url' => url("/api/v1/print-requests/{$this->uuid}/stl"),
             ] : null,
-            'estimate' => $estimate ? [
-                'grams_low' => $estimate->lowGrams(),
-                'grams_high' => $estimate->highGrams(),
-                'label' => $estimate->label(),
-                'price_label' => $estimate->priceLabel(),
-                'looks_mis_scaled' => $this->looksMisScaled(),
-            ] : null,
+            'estimate' => self::estimateOf($this->resource),
             'colors' => $this->colors->map(fn (FilamentProduct $color) => [
                 'id' => $color->id,
                 'article_name' => $color->article_name,
@@ -48,5 +40,23 @@ class PrintRequestResource extends JsonResource
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];
+    }
+
+    /**
+     * The rough filament estimate from the STL, as the owner and the requester both see it; null without a measured STL.
+     *
+     * @return array{grams_low: int, grams_high: int, label: string, price_label: string, looks_mis_scaled: bool}|null
+     */
+    public static function estimateOf(PrintRequest $printRequest): ?array
+    {
+        $estimate = $printRequest->filamentEstimate();
+
+        return $estimate ? [
+            'grams_low' => $estimate->lowGrams(),
+            'grams_high' => $estimate->highGrams(),
+            'label' => $estimate->label(),
+            'price_label' => $estimate->priceLabel(),
+            'looks_mis_scaled' => $printRequest->looksMisScaled(),
+        ] : null;
     }
 }

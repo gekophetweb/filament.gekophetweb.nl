@@ -24,7 +24,7 @@ class SsoController extends Controller
     public function redirect(Request $request): SymfonyRedirect
     {
         // A print requester sign-in that was started but never finished must not take over this one.
-        $request->session()->forget(PrintRequester::PENDING_SESSION_KEY);
+        $request->session()->forget([PrintRequester::PENDING_SESSION_KEY, PrintRequester::APP_SESSION_KEY]);
 
         return Socialite::driver($this->provider())->redirect();
     }
@@ -40,6 +40,11 @@ class SsoController extends Controller
             $identity = Socialite::driver($this->provider())->user();
         } catch (Throwable $e) {
             Log::warning('SSO callback failed', ['error' => $e->getMessage(), 'ip' => $request->ip()]);
+
+            // A sign-in started from the Android app reports the failure back to the app.
+            if (is_string($requesterToken) && $request->session()->pull(PrintRequester::APP_SESSION_KEY)) {
+                return PrintRequesterSignInController::appRedirect(['error' => 'failed']);
+            }
 
             return is_string($requesterToken)
                 ? redirect()->route(PrintRequester::pageRoute($request->session()->pull(PrintRequester::RETURN_SESSION_KEY)), $requesterToken)->with('print_requester_error', 'Sign-in failed. Please try again.')
