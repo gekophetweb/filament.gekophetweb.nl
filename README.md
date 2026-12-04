@@ -159,7 +159,8 @@ the log, without a link.
 ### Updating
 
 [docker/update.sh](docker/update.sh) updates the server to the latest commit of its branch. It does
-nothing when there is nothing new. Otherwise it backs up the database, fast-forwards the code, builds
+nothing when there is nothing new, except pulling `cloudflare/cloudflared:latest` and restarting the
+tunnel when a newer cloudflared is out (that image is not pinned). Otherwise it backs up the database, fast-forwards the code, builds
 the images, runs the migrations with the new image while the old containers keep serving, then starts
 the new containers and waits until they are healthy.
 
@@ -256,6 +257,19 @@ Suggestions land on the owner's **Suggestions** page (`/suggestions`, with its o
 folders Open, Unread and All). There the owner sets the status, replies (emailed to the requester, with a
 link to answer on the website), marks unread or deletes them. New suggestions and answers are emailed to the
 owner with the same on/off setting as print requests, and an answer marks the suggestion unread again.
+
+### The share link in the Android app
+
+Guests can also use the share link from the Android app, through the guest API under `/api/v1/share/<token>`
+(see `/docs/api`, *Share link (guests)*). It does what the share page does: sign in with the emailed code or
+SSO, ask for access, send print requests (with an STL upload) and suggestions, follow replies, delete their own.
+It sits behind the same web IP allow-list as the share page (`ALLOWED_IPS_WEB`), not the API one.
+
+A guest gets a token for their device that only works on the link they signed in on, for a year. A new share
+link (or *Stop sharing*) ends every guest token of the old one; taking someone off the requester list stops them
+at once. An SSO sign-in started from the app (`/share/<token>/sign-in?app=1&code_challenge=…`) ends in the app at
+`<APP_SCHEME>://share-sign-in` (default `filamentspools`) with a code the app trades for its token. The trade
+needs the app's PKCE `code_verifier`, so another app that catches the redirect cannot use the code.
 
 ## Export and import your spools
 

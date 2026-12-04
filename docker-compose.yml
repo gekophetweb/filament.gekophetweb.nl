@@ -70,7 +70,9 @@ services:
   # Start with: docker compose --profile tunnel up -d
   cloudflared:
     profiles: [tunnel]
-    image: cloudflare/cloudflared:2026.10.7
+    # Not pinned: always run the newest cloudflared. Compose pulls it on every `up`.
+    image: cloudflare/cloudflared:latest
+    pull_policy: always
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}

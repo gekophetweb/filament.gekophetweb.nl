@@ -140,7 +140,7 @@ Use `laravel/mcp` (check current docs for the exact API), registered in `routes/
 | `redis` | `redis:8-alpine` | Rate limits, cache, queue, sessions | Nothing |
 | `queue` | same image as `app` | `php artisan queue:work` | Nothing |
 | `scheduler` | same image as `app` | `php artisan schedule:work` | Nothing |
-| `cloudflared` | `cloudflare/cloudflared` (pinned) | Cloudflare Tunnel | Outbound only |
+| `cloudflared` | `cloudflare/cloudflared:latest` (always pulled) | Cloudflare Tunnel | Outbound only |
 
 - One image, three roles (`app`, `queue`, `scheduler`).
 - Octane keeps the app in memory: avoid request or user state in statics and singletons (or run FrankenPHP in classic mode).

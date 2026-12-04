@@ -128,3 +128,14 @@ it('serves tools/list over HTTP with a token and hides write tools for read toke
     expect($response->getContent())->toContain('search_catalog')->toContain('running_out_report')
         ->not->toContain('put_spool_on_holder')->not->toContain('mark_spool_used_up');
 });
+
+it('refuses a share link guest token on the HTTP endpoint', function () {
+    $owner = user();
+    $owner->rotateShareToken();
+    $token = \App\Models\ShareGuest::for($owner, 'sam@example.com', 'Sam')->issueToken('Pixel');
+
+    $this->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'], [
+        'Authorization' => "Bearer {$token}",
+        'Accept' => 'application/json, text/event-stream',
+    ])->assertUnauthorized();
+});

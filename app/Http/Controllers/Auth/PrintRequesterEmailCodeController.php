@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Notifications\PrintRequesterCode;
 use App\Support\PrintRequester;
+use App\Support\RequesterCode;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
@@ -21,11 +22,11 @@ class PrintRequesterEmailCodeController extends Controller
     /** Session key holding the code waiting to be typed in. */
     public const SESSION_KEY = 'print_requester_code';
 
-    public const CODE_LENGTH = 6;
+    public const CODE_LENGTH = RequesterCode::LENGTH;
 
-    public const CODE_MINUTES = 15;
+    public const CODE_MINUTES = RequesterCode::MINUTES;
 
-    public const MAX_ATTEMPTS = 5;
+    public const MAX_ATTEMPTS = RequesterCode::MAX_ATTEMPTS;
 
     public function send(Request $request, string $token): RedirectResponse
     {
@@ -36,19 +37,11 @@ class PrintRequesterEmailCodeController extends Controller
             'email' => ['required', 'string', 'email', 'max:255'],
         ]);
         $email = Str::lower($data['email']);
-        $code = str_pad((string) random_int(0, 10 ** self::CODE_LENGTH - 1), self::CODE_LENGTH, '0', STR_PAD_LEFT);
-        $isAllowed = $owner->allowsPrintRequestsFrom($email);
+        $code = $owner->allowsPrintRequestsFrom($email) ? RequesterCode::generate() : null;
 
-        $request->session()->put(self::SESSION_KEY, [
-            'email' => $email,
-            'name' => $data['name'],
-            // No code exists for an email the owner does not allow, so nothing typed in can match.
-            'hash' => $isAllowed ? self::hash($code) : null,
-            'expires_at' => now()->addMinutes(self::CODE_MINUTES)->getTimestamp(),
-            'attempts' => 0,
-        ]);
+        $request->session()->put(self::SESSION_KEY, RequesterCode::pending($email, $data['name'], $code));
 
-        if ($isAllowed) {
+        if ($code !== null) {
             Notification::route('mail', [$email => $data['name']])->notify(new PrintRequesterCode($code, $owner->name));
         }
 
@@ -61,15 +54,15 @@ class PrintRequesterEmailCodeController extends Controller
         $pending = $request->session()->get(self::SESSION_KEY);
         $back = redirect()->route(PrintRequester::pageRoute($request->input('return')), $token);
 
-        if (! is_array($pending) || $pending['expires_at'] < now()->getTimestamp() || $pending['attempts'] >= self::MAX_ATTEMPTS) {
+        $result = RequesterCode::check(is_array($pending) ? $pending : null, $request->input('code'));
+
+        if ($result === 'expired') {
             $request->session()->forget(self::SESSION_KEY);
 
             return $back->with('print_requester_error', 'That code has expired. Ask for a new one.');
         }
 
-        $code = preg_replace('/\D/', '', (string) $request->input('code'));
-
-        if ($pending['hash'] === null || ! hash_equals($pending['hash'], self::hash($code))) {
+        if ($result === 'wrong') {
             $request->session()->put(self::SESSION_KEY.'.attempts', $pending['attempts'] + 1);
 
             return $back->withErrors(['code' => 'That code is not right. Check the email and try again.'], 'emailCode');
@@ -98,11 +91,6 @@ class PrintRequesterEmailCodeController extends Controller
         $pending = session(self::SESSION_KEY);
 
         return is_array($pending) && $pending['expires_at'] >= now()->getTimestamp() ? $pending['email'] : null;
-    }
-
-    private static function hash(string $code): string
-    {
-        return hash_hmac('sha256', $code, (string) config('app.key'));
     }
 
     private function ownerTakingRequests(string $token): User

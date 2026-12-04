@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\ShareGuest;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Session;
@@ -22,6 +23,9 @@ final readonly class PrintRequester
     /** Session key holding which share page to return to after the SSO round trip. */
     public const RETURN_SESSION_KEY = 'print_requester_return';
 
+    /** Session key set while an SSO round trip started from the Android app, which it then ends in. */
+    public const APP_SESSION_KEY = 'print_requester_app';
+
     /** Share pages a sign-in can return to, by the "return" value the forms send; anything else is the print request page. */
     private const PAGES = ['suggestions' => 'share.suggestions'];
 
@@ -39,6 +43,11 @@ final readonly class PrintRequester
     {
         $user = Auth::user();
         if ($user instanceof User && $user->email) {
+            return new self($user->email, $user->name);
+        }
+
+        // A guest signed in through the share API (the app) has no session, only its token.
+        if ($user instanceof ShareGuest) {
             return new self($user->email, $user->name);
         }
 

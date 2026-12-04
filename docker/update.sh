@@ -52,6 +52,23 @@ deployed_file=.git/filament-deployed
 deployed=$(cat "$deployed_file" 2>/dev/null || true)
 
 if [ "$deployed" = "$new" ] && [ "$old" = "$new" ] && [ -z "$force" ]; then
+  # cloudflared is not pinned: take a new release on every run, also without new commits.
+  # Quiet unless the image changed, so cron stays silent on a normal night.
+  # Compare with the image the running container uses, not with the tag before the pull:
+  # other projects on this host share the image store and may already have pulled :latest.
+  image=cloudflare/cloudflared:latest
+  compose pull --quiet cloudflared || fail "Pulling the cloudflared image failed."
+  latest=$(docker image inspect --format '{{.Id}}' "$image" 2>/dev/null || true)
+  container=$(compose ps -q cloudflared 2>/dev/null || true)
+  running=
+  if [ -n "$container" ]; then
+    running=$(docker inspect --format '{{.Image}}' "$container" 2>/dev/null || true)
+  fi
+  if [ "$latest" != "$running" ]; then
+    log "New cloudflared image; restarting the tunnel."
+    compose up -d --no-deps --wait cloudflared || fail "The new cloudflared container did not start. Check: docker compose logs cloudflared"
+    docker image prune -f >/dev/null
+  fi
   exit 0
 fi
 
