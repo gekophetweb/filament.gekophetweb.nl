@@ -149,6 +149,27 @@
             </form>
             @endif
         </section>
+
+        @if (! $isAllowed && $products->isNotEmpty())
+            <section class="rounded-xl bg-white p-4 shadow-sm">
+                <h2 class="font-semibold">Available colors ({{ $products->count() }})</h2>
+                <div class="mt-3 space-y-3">
+                    @foreach ($products->groupBy('material.name')->sortKeys() as $materialName => $materialProducts)
+                        <div>
+                            <h3 class="text-xs font-medium text-stone-500">{{ $materialName }}</h3>
+                            <ul class="mt-1 flex flex-wrap gap-2">
+                                @foreach ($materialProducts as $product)
+                                    <li class="flex items-center gap-2 rounded-full border border-stone-300 py-1 pl-1 pr-3 text-sm">
+                                        <span class="size-5 shrink-0 rounded-full ring-1 ring-stone-300" style="background: {{ $product->swatchCss() }}"></span>
+                                        {{ $product->article_name }}
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+        @endif
         @endif
     </div>
 @endsection

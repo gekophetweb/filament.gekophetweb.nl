@@ -22,7 +22,8 @@ class PrintRequestController extends Controller
 {
     /**
      * The share link page: a sign-in button, or the form for an allowed requester with their own earlier
-     * requests (status and the owner's reply). Colors to pick are the owner's in-stock filaments.
+     * requests (status and the owner's reply). The owner's in-stock filaments are the colors to pick in the
+     * form; everyone else with the link sees them as a plain list, as long as the owner takes requests.
      */
     public function create(string $token): Response
     {
@@ -35,7 +36,7 @@ class PrintRequestController extends Controller
                 'owner' => $owner,
                 'requester' => $requester,
                 'isAllowed' => $isAllowed,
-                'products' => $isAllowed
+                'products' => $isAllowed || $owner->takesPrintRequests()
                     ? FilamentProduct::query()->inStockFor($owner)->with('material')->orderBy('article_number')->get()
                     : collect(),
                 'ownRequests' => $isAllowed
