@@ -6,6 +6,7 @@
         <p class="mt-1 text-sm text-stone-600">
             People on the list below open this link, sign in and send you a print request: an STL file or a link, and up to
             {{ \App\Models\PrintRequest::MAX_COLORS }} of the colors you have in stock. They see the status of their own requests and your reply there.
+            While you take requests, anyone with the link can see which colors you have in stock, without prices or how many spools.
         </p>
         @if ($shareUrl)
             <div class="mt-3 flex flex-wrap items-center gap-2" x-data="{ copied: false }">

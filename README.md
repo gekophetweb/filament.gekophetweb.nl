@@ -215,8 +215,9 @@ Re-running it is safe.
 
 On **Share & export** (`/share-export`), *Create share link* makes a print request link (`/share/<40 characters>`).
 *New link* replaces it (the old link stops working) and *Stop sharing* turns it off. The link is still behind
-`ALLOWED_IPS_WEB`, so set that to `*` (or add the requesters' networks) for people elsewhere to open it. The link does
-not list the owner's filament; old `/share/<token>/print-request` links redirect to it.
+`ALLOWED_IPS_WEB`, so set that to `*` (or add the requesters' networks) for people elsewhere to open it. While
+the link takes print requests, anyone who opens it sees the owner's in-stock colors (swatch, name and material, no
+prices or spool counts), also without signing in. Old `/share/<token>/print-request` links redirect to it.
 
 The link takes print requests once the owner fills in **Who may request prints** on Share & export: one email,
 `@domain` or `*` (anyone with that email) per line. Empty means the page only says no requests are taken. Visitors

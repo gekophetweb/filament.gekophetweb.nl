@@ -63,7 +63,7 @@ it('respects the token limit when pairing', function () {
     Livewire::actingAs($user)->test(Devices::class)->set('name', 'Phone')->call('showQr')->assertHasErrors('name');
 });
 
-it('opens the share link on the print request page without listing the owner\'s filament', function () {
+it('opens the share link on the print request page without listing the owner\'s filament while it takes no requests', function () {
     $user = user();
     $white = FilamentProduct::factory()->create(['article_number' => '10100', 'article_name' => 'Jade White']);
     Spool::factory()->for($user)->count(2)->create(['filament_product_id' => $white->id, 'purchased_at' => '2026-02-14']);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\PrintRequestStatus;
+use App\Enums\SpoolStatus;
 use App\Http\Controllers\Auth\PrintRequesterEmailCodeController;
 use App\Livewire\PrintRequests;
 use App\Livewire\ShareAndExport;
@@ -99,6 +100,33 @@ it('asks visitors to sign in before they can request a print', function () {
         ->assertRedirect($owner->shareUrl());
     expect(PrintRequest::count())->toBe(0);
 });
+
+it('shows the owner\'s in-stock colors to visitors who cannot send a request yet', function (?string $requesterEmail) {
+    [$owner] = sharingOwner(0, requesterEmail: $requesterEmail, allowList: 'friend@example.com');
+    $inStock = FilamentProduct::factory()->create(['article_name' => 'Jade White']);
+    Spool::factory()->for($owner)->create(['filament_product_id' => $inStock->id]);
+    $usedUp = FilamentProduct::factory()->create(['article_name' => 'Used Up Red']);
+    Spool::factory()->for($owner)->create(['filament_product_id' => $usedUp->id, 'status' => SpoolStatus::UsedUp]);
+    $someoneElses = FilamentProduct::factory()->create(['article_name' => 'Neighbour Blue']);
+    Spool::factory()->for(user())->create(['filament_product_id' => $someoneElses->id]);
+
+    $this->get($owner->shareUrl())->assertOk()
+        ->assertSee(['Available colors', 'Jade White', $inStock->material->name])
+        ->assertDontSee(['Used Up Red', 'Neighbour Blue'])
+        ->assertDontSee('name="colors[]"', false);
+})->with([
+    'not signed in' => [null],
+    'signed in but not on the list' => ['stranger@example.org'],
+]);
+
+it('leaves out the available colors when the form already lists them or nothing is in stock', function (int $filaments, ?string $requesterEmail) {
+    [$owner] = sharingOwner($filaments, requesterEmail: $requesterEmail);
+
+    $this->get($owner->shareUrl())->assertOk()->assertDontSee('Available colors');
+})->with([
+    'allowed requester' => [1, 'sam@example.com'],
+    'nothing in stock' => [0, null],
+]);
 
 it('signs a requester in through the regular SSO callback without making an account', function () {
     [$owner] = sharingOwner(1, requesterEmail: null);
