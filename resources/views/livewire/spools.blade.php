@@ -32,34 +32,37 @@
                 <tr>
                     <th class="px-3 py-2 font-medium">Filament</th>
                     <th class="px-3 py-2 font-medium">Article no.</th>
-                    <th class="px-3 py-2 font-medium">Status</th>
+                    <th class="whitespace-nowrap px-3 py-2 text-right font-medium">Boxed</th>
+                    <th class="whitespace-nowrap px-3 py-2 text-right font-medium">On spool</th>
                     <th class="px-3 py-2 font-medium"><span class="sr-only">Actions</span></th>
                 </tr>
             </thead>
             <tbody>
-            @forelse ($spools as $spool)
-                <tr wire:key="spool-{{ $spool->uuid }}" class="border-t border-stone-100">
+            @forelse ($products as $product)
+                <tr wire:key="product-{{ $product->id }}" class="border-t border-stone-100">
                     <td class="px-3 py-2">
-                        <a href="{{ route('spools.show', $spool) }}" class="flex items-center gap-3 font-medium hover:underline">
-                            <span class="h-6 w-6 shrink-0 rounded-full ring-1 ring-stone-300" style="background: {{ $spool->product->swatchCss() }}"></span>
-                            {{ $spool->product->article_name }}
-                            <span class="text-xs font-normal text-stone-500">{{ $spool->product->material->name }} {{ $spool->product->line }}</span>
+                        <a href="{{ route('filaments.show', $product) }}" class="flex items-center gap-3 font-medium hover:underline">
+                            <span class="h-6 w-6 shrink-0 rounded-full ring-1 ring-stone-300" style="background: {{ $product->swatchCss() }}"></span>
+                            {{ $product->article_name }}
+                            <span class="text-xs font-normal text-stone-500">{{ $product->material->name }} {{ $product->line }}</span>
                         </a>
                     </td>
-                    <td class="px-3 py-2 font-mono text-xs text-stone-600">{{ $spool->product->article_number }}</td>
-                    <td class="px-3 py-2"><span class="rounded bg-stone-200 px-1.5 py-0.5 text-xs">{{ $spool->status->label() }}</span></td>
+                    <td class="px-3 py-2 font-mono text-xs text-stone-600">{{ $product->article_number }}</td>
+                    @foreach ([$product->boxed_count, $product->on_spool_count] as $count)
+                        <td @class(['px-3 py-2 text-right tabular-nums', 'font-semibold' => $count > 0, 'text-stone-400' => $count === 0])>{{ $count }}</td>
+                    @endforeach
                     <td class="whitespace-nowrap px-3 py-2 text-right">
-                        @if ($spool->status === \App\Enums\SpoolStatus::Boxed)
-                            <button wire:click="putOnSpool('{{ $spool->uuid }}')" class="rounded-md border border-stone-300 px-2 py-1 text-xs hover:bg-stone-50">Put on spool</button>
-                        @endif
-                        @if (in_array($spool->status, \App\Enums\SpoolStatus::owned(), true))
-                            <button wire:click="useUp('{{ $spool->uuid }}')" wire:confirm="Mark this spool as used up?"
-                                    class="rounded-md border border-stone-300 px-2 py-1 text-xs hover:bg-stone-50">Used up</button>
-                        @endif
+                        <button type="button" wire:click="putOnSpool({{ $product->id }})" wire:loading.attr="disabled" @disabled($product->boxed_count === 0)
+                                title="Take a boxed spool out and put it on the spool holder"
+                                class="rounded-md border border-stone-300 px-2 py-1 text-xs hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40">Put on spool</button>
+                        <button type="button" wire:click="useUp({{ $product->id }})" wire:loading.attr="disabled" @disabled($product->on_spool_count === 0)
+                                wire:confirm="Mark one spool of {{ $product->article_name }} as used up?"
+                                title="Mark a spool on the holder as used up"
+                                class="rounded-md border border-stone-300 px-2 py-1 text-xs hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40">Used up</button>
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="4" class="py-12 text-center text-stone-500">
+                <tr><td colspan="5" class="py-12 text-center text-stone-500">
                     No spools here yet. Add one from the <a href="{{ route('catalog') }}" class="underline">catalog</a>.
                 </td></tr>
             @endforelse
@@ -67,5 +70,5 @@
         </table>
     </div>
 
-    <div class="mt-6">{{ $spools->links() }}</div>
+    <div class="mt-6">{{ $products->links() }}</div>
 </div>

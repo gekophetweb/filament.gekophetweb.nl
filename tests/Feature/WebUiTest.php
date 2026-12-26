@@ -58,7 +58,7 @@ it('changes boxed and on-spool counts from the catalog', function () {
         ->and($user->spools()->where('status', SpoolStatus::OnSpool)->count())->toBe(1);
 });
 
-it('filters own spools by filament type, counts boxed and on spool, and orders by article number', function () {
+it('groups own spools per filament, filters them by type and status, counts boxed and on spool, and orders by article number', function () {
     $user = user();
     $asa = Material::firstOrCreate(['name' => 'ASA']);
     $white = FilamentProduct::factory()->create(['article_number' => '10100', 'article_name' => 'Jade White']);
@@ -74,7 +74,15 @@ it('filters own spools by filament type, counts boxed and on spool, and orders b
     Livewire::actingAs($user)->test(Spools::class)
         ->assertViewHas('boxedCount', 2)
         ->assertViewHas('onSpoolCount', 2)
-        ->assertSeeInOrder(['Jade White', 'Jade White', 'Black', 'ASA Grey'])
+        ->assertViewHas('products', fn ($products) => $products->getCollection()->map->only('article_name', 'boxed_count', 'on_spool_count')->all() === [
+            ['article_name' => 'Jade White', 'boxed_count' => 1, 'on_spool_count' => 1],
+            ['article_name' => 'Black', 'boxed_count' => 1, 'on_spool_count' => 0],
+            ['article_name' => 'ASA Grey', 'boxed_count' => 0, 'on_spool_count' => 1],
+        ])
+        ->set('status', 'boxed')
+        ->assertSeeInOrder(['Jade White', 'Black'])
+        ->assertDontSee('ASA Grey')
+        ->set('status', 'active')
         ->assertDontSee('Location')
         ->set('material', 'ASA')
         ->assertViewHas('boxedCount', 0)
@@ -116,13 +124,14 @@ it('uses dark mode by default and light mode once the browser stores that choice
 
 it('never lists used-up spools on My spools, whatever the status filter', function () {
     $user = user();
-    $usedUp = Spool::factory()->for($user)->usedUp()->create();
+    $usedUp = FilamentProduct::factory()->create(['article_name' => 'Finished Red']);
+    Spool::factory()->for($user)->usedUp()->create(['filament_product_id' => $usedUp->id]);
     Spool::factory()->for($user)->create();
 
     foreach (['active', 'used_up', 'archived', 'all'] as $status) {
         Livewire::actingAs($user)->withQueryParams(['status' => $status])->test(Spools::class)
             ->assertSee('Boxed')
-            ->assertDontSee($usedUp->uuid);
+            ->assertDontSee('Finished Red');
     }
 });
 
@@ -130,20 +139,24 @@ it('puts own spools on the holder and marks them used up from the list', functio
     $user = user();
     $spool = Spool::factory()->for($user)->create();
 
-    Livewire::actingAs($user)->test(Spools::class)->call('putOnSpool', $spool->uuid);
+    Livewire::actingAs($user)->test(Spools::class)->call('putOnSpool', $spool->filament_product_id);
     expect($spool->fresh()->status)->toBe(SpoolStatus::OnSpool);
 
-    Livewire::actingAs($user)->test(Spools::class)->call('useUp', $spool->uuid);
+    Livewire::actingAs($user)->test(Spools::class)->call('useUp', $spool->filament_product_id);
     expect($spool->fresh()->status)->toBe(SpoolStatus::UsedUp);
 });
 
 it('cannot touch another user\'s spool through Livewire', function () {
     $other = Spool::factory()->create();
+    $otherOnSpool = Spool::factory()->onSpool()->create();
 
-    Livewire::actingAs(user())->test(Spools::class)->call('useUp', $other->uuid)->assertNotFound();
+    Livewire::actingAs(user())->test(Spools::class)
+        ->call('putOnSpool', $other->filament_product_id)
+        ->call('useUp', $otherOnSpool->filament_product_id);
     $this->actingAs(user())->get("/spools/{$other->uuid}")->assertNotFound();
 
-    expect($other->fresh()->status)->toBe(SpoolStatus::Boxed);
+    expect($other->fresh()->status)->toBe(SpoolStatus::Boxed)
+        ->and($otherOnSpool->fresh()->status)->toBe(SpoolStatus::OnSpool);
 });
 
 it('shows a filament page with own history, a usage chart and a buy link', function () {
