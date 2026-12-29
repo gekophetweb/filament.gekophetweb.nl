@@ -34,6 +34,7 @@
                 <a href="{{ route($isOwner ? 'catalog' : 'requests') }}" class="flex items-center gap-2 font-semibold tracking-tight">
                     <img src="/images/logo.svg" alt="" class="size-7">
                     Spool Tracker
+                    <span class="text-xs font-normal text-stone-500">v{{ config('app.version') }}</span>
                 </a>
                 <nav class="site-nav ml-auto text-sm" aria-label="Primary">
                     <button type="button" class="menu-button rounded-md border border-stone-300 px-3 py-1.5 hover:bg-stone-50"

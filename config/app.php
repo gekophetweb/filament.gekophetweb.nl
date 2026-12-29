@@ -17,6 +17,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Application Version
+    |--------------------------------------------------------------------------
+    |
+    | Shown in the header. Set it to the new release in the commit that gets
+    | the git tag: the Docker image has no git history to read it from.
+    |
+    */
+
+    'version' => '1.4.0',
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |
