@@ -13,4 +13,6 @@
     </p>
 @elseif ($printRequest->stl_path === null)
     <p {{ $attributes->class('text-xs text-stone-500') }}>No estimate: there is only a link, no STL file.</p>
+@elseif ($printRequest->hasZip())
+    <p {{ $attributes->class('text-xs text-stone-500') }}>No estimate for a ZIP file.</p>
 @endif

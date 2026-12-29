@@ -417,7 +417,7 @@ class ApiDocumentation
                     'tags' => ['Print requests'],
                     'operationId' => 'getPrintRequest',
                     'summary' => 'One print request',
-                    'description' => 'With the estimated filament and cost when it came with an STL. Does not mark it read; PATCH `read` does.',
+                    'description' => 'With the estimated filament and cost when it came with an STL (not for a ZIP). Does not mark it read; PATCH `read` does.',
                     'x-ability' => 'requests:read',
                     'parameters' => [$requestUuid],
                     'responses' => $this->spoolResponses($printRequest, write: false),
@@ -445,7 +445,7 @@ class ApiDocumentation
                     'tags' => ['Print requests'],
                     'operationId' => 'deletePrintRequest',
                     'summary' => 'Delete a print request',
-                    'description' => 'Deletes it and its STL file for good. The requester no longer sees it either.',
+                    'description' => 'Deletes it and its uploaded file for good. The requester no longer sees it either.',
                     'x-ability' => 'requests:write',
                     'parameters' => [$requestUuid],
                     'responses' => [204 => ['description' => 'Deleted. No body.']] + array_diff_key($this->spoolResponses($printRequest, write: false), [200 => true]),
@@ -455,12 +455,12 @@ class ApiDocumentation
                 'get' => [
                     'tags' => ['Print requests'],
                     'operationId' => 'downloadPrintRequestStl',
-                    'summary' => 'Download the STL',
-                    'description' => 'The uploaded file as `application/octet-stream`, with its original name. 404 when the request has no STL.',
+                    'summary' => 'Download the STL or ZIP',
+                    'description' => 'The uploaded file as `application/octet-stream`, with its original name. 404 when the request has no file.',
                     'x-ability' => 'requests:read',
                     'parameters' => [$requestUuid],
                     'responses' => [
-                        200 => ['description' => 'The STL file.', 'content' => ['application/octet-stream' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        200 => ['description' => 'The STL or ZIP file.', 'content' => ['application/octet-stream' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
                     ] + array_diff_key($this->spoolResponses($printRequest, write: false), [200 => true]),
                 ],
             ],
@@ -698,20 +698,20 @@ class ApiDocumentation
                 ], optional: true)]),
             ],
             '/share/{token}/colors' => [
-                'get' => $operation('guestListColors', 'Colours to pick from', 'The owner\'s filaments that are in stock. No prices or counts.', [
-                    200 => $this->ok('The colours.', 'GuestColorList', ['data' => [['id' => 1, 'article_name' => 'Jade White', 'article_number' => '10100', 'material' => 'PLA', 'color_hex' => '#FFFFFF', 'color_hex_2' => null]]]),
+                'get' => $operation('guestListColors', 'Colours to pick from', 'The owner\'s filaments that are in stock, with how many spools of each. No prices.', [
+                    200 => $this->ok('The colours.', 'GuestColorList', ['data' => [['id' => 1, 'article_name' => 'Jade White', 'article_number' => '10100', 'material' => 'PLA', 'color_hex' => '#FFFFFF', 'color_hex_2' => null, 'in_stock' => 3]]]),
                 ] + $errors(validates: false)),
             ],
             '/share/{token}/print-requests' => [
                 'get' => $operation('guestListPrintRequests', 'Your print requests', 'The guest\'s own requests on this link, newest first, at most 50, with the owner\'s status and reply.', [
                     200 => $this->ok('The requests.', 'GuestPrintRequestList', ['data' => [$guestRequest]]),
                 ] + $errors(validates: false)),
-                'post' => $operation('guestSendPrintRequest', 'Send a print request', 'As `multipart/form-data`. An STL or a link is required. Your name and verified email go with it; the owner gets an email.', [
+                'post' => $operation('guestSendPrintRequest', 'Send a print request', 'As `multipart/form-data`. A file (STL or ZIP) or a link is required. Your name and verified email go with it; the owner gets an email.', [
                     201 => $this->ok('The new request.', 'GuestPrintRequest', ['data' => [...$guestRequest, 'reply' => null, 'status' => PrintRequestStatus::Open->value]]),
                 ] + $errors(), ['requestBody' => [
                     'required' => true,
                     'content' => ['multipart/form-data' => ['schema' => ['type' => 'object', 'properties' => [
-                        'stl' => ['type' => 'string', 'format' => 'binary', 'description' => 'The STL file, at most `limits.max_upload_mb` MB. Required without `model_url`.'],
+                        'stl' => ['type' => 'string', 'format' => 'binary', 'description' => 'The STL file, or a ZIP with the models, at most `limits.max_upload_mb` MB. Required without `model_url`.'],
                         'model_url' => ['type' => 'string', 'maxLength' => 2048, 'description' => 'Link to the model (http or https). Required without `stl`.'],
                         'colors[]' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'Up to '.PrintRequest::MAX_COLORS.' ids from GET /share/{token}/colors, in order of preference.'],
                         'notes' => ['type' => 'string', 'maxLength' => 2000],
@@ -719,7 +719,7 @@ class ApiDocumentation
                 ]]),
             ],
             '/share/{token}/print-requests/{uuid}' => [
-                'delete' => [...$operation('guestDeletePrintRequest', 'Delete one of your print requests', 'Deletes it and its STL; the owner no longer sees it.', [
+                'delete' => [...$operation('guestDeletePrintRequest', 'Delete one of your print requests', 'Deletes it and its file; the owner no longer sees it.', [
                     204 => $deleted,
                 ] + $errors(validates: false)), 'parameters' => [$token, $uuid('print request')]],
             ],
@@ -815,7 +815,7 @@ class ApiDocumentation
                     'requester_name' => ['type' => 'string'],
                     'requester_email' => $nullable('string', 'The requester\'s verified sign-in email.'),
                     'model_url' => $nullable('string', 'Link to the model, when given.'),
-                    'stl' => ['type' => ['object', 'null'], 'description' => 'The uploaded STL, or null with only a link.', 'properties' => [
+                    'stl' => ['type' => ['object', 'null'], 'description' => 'The uploaded STL or ZIP, or null with only a link. A ZIP has no dimensions or volume.', 'properties' => [
                         'name' => ['type' => 'string', 'description' => 'Original file name.'],
                         'size' => ['type' => 'integer', 'description' => 'Bytes.'],
                         'dimensions' => ['type' => ['array', 'null'], 'items' => ['type' => 'number'], 'description' => 'Width, depth and height in millimetres.'],
@@ -987,13 +987,14 @@ class ApiDocumentation
                 'material' => $nullable('string', 'Material, such as PLA.'),
                 'color_hex' => $nullable('string', '`#RRGGBB`.'),
                 'color_hex_2' => $nullable('string', 'Second colour of dual-colour filament.'),
+                'in_stock' => ['type' => 'integer', 'description' => 'Spools the owner has, boxed and on spool together. Only in GET /share/{token}/colors.'],
             ]],
             'GuestColorList' => $listOf('GuestColorData'),
-            'GuestPrintRequestData' => ['type' => 'object', 'description' => 'As PrintRequestData, without the requester, the private note, the read state and the STL download.', 'properties' => [
+            'GuestPrintRequestData' => ['type' => 'object', 'description' => 'As PrintRequestData, without the requester, the private note, the read state and the file download.', 'properties' => [
                 'uuid' => ['type' => 'string', 'format' => 'uuid'],
                 'status' => ['type' => 'string', 'enum' => $this->values(PrintRequestStatus::cases())],
                 'model_url' => $nullable('string', 'Link to the model, when given.'),
-                'stl' => ['type' => ['object', 'null'], 'description' => '`name`, `size` (bytes), `dimensions` (mm) and `volume` (mm³) of the uploaded STL.'],
+                'stl' => ['type' => ['object', 'null'], 'description' => '`name`, `size` (bytes), `dimensions` (mm) and `volume` (mm³) of the uploaded STL; the last two are null for a ZIP.'],
                 'estimate' => ['type' => ['object', 'null'], 'description' => 'As in PrintRequestData.'],
                 'colors' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/GuestColorData']],
                 'notes' => $nullable('string', 'Your notes.'),

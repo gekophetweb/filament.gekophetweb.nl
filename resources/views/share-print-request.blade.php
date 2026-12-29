@@ -38,7 +38,7 @@
                                     <button type="submit" class="shrink-0 rounded px-1.5 py-0.5 text-xs text-red-700 hover:bg-red-50">Delete</button>
                                 </form>
                             </div>
-                            @if ($printRequest->stl_volume)
+                            @if ($printRequest->stl_volume || $printRequest->hasZip())
                                 <x-filament-estimate :print-request="$printRequest" class="text-xs" />
                             @endif
                             @if ($printRequest->reply)
@@ -57,7 +57,7 @@
                 <h2 class="mb-1 font-semibold">New request</h2>
             @endif
             <p class="text-sm text-stone-600">
-                Upload an STL file or paste a link to the model (Printables, MakerWorld, Thingiverse…) and pick up to
+                Upload an STL file, or a ZIP with several, or paste a link to the model (Printables, MakerWorld, Thingiverse…) and pick up to
                 {{ \App\Models\PrintRequest::MAX_COLORS }} colors. {{ $owner->name }} sees your request and gets back to you.
             </p>
 
@@ -92,12 +92,13 @@
                         'spoolGrams' => \App\Support\FilamentEstimate::SPOOL_GRAMS,
                     ]))">
                         <label class="block">
-                            <span class="text-xs font-medium text-stone-500">STL file (at most {{ config('access.print_request_max_upload_mb') }} MB)</span>
-                            <input type="file" name="stl" accept=".stl" x-on:change="estimate($event.target.files[0])"
+                            <span class="text-xs font-medium text-stone-500">STL or ZIP file (at most {{ config('access.print_request_max_upload_mb') }} MB)</span>
+                            <input type="file" name="stl" accept=".stl,.zip" x-on:change="estimate($event.target.files[0])"
                                    class="mt-1 block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-stone-200 file:px-3 file:py-1.5 file:text-sm hover:file:bg-stone-300">
                             @error('stl') <span class="text-xs text-red-700">{{ $message }}</span> @enderror
                         </label>
                         <p x-show="busy" x-cloak class="mt-1 text-xs text-stone-500">Measuring the STL…</p>
+                        <p x-show="isZip" x-cloak class="mt-1 text-xs text-stone-500">There is no estimate for a ZIP file.</p>
                         <p x-show="failed" x-cloak class="mt-1 text-xs text-amber-800">This file could not be read as an STL, so there is no estimate.</p>
                         <div x-show="result" x-cloak class="mt-2 rounded-md bg-stone-50 px-2 py-1.5 text-sm text-stone-600" role="status">
                             <span class="font-medium text-stone-900" x-text="result?.grams"></span>
@@ -128,7 +129,7 @@
                                     <input type="checkbox" name="colors[]" value="{{ $product->id }}" x-model="picked" class="sr-only"
                                            :disabled="picked.length >= max && ! picked.includes('{{ $product->id }}')">
                                     <span class="h-5 w-5 shrink-0 rounded-full ring-1 ring-stone-300" style="background: {{ $product->swatchCss() }}"></span>
-                                    {{ $product->article_name }} <span class="text-xs text-stone-500">{{ $product->material->name }}</span>
+                                    {{ $product->article_name }} <span class="text-xs text-stone-500">{{ $product->material->name }} · {{ $product->owned_count }} {{ \Illuminate\Support\Str::plural('spool', $product->owned_count) }}</span>
                                 </label>
                             @endforeach
                         </div>
@@ -161,7 +162,7 @@
                                 @foreach ($materialProducts as $product)
                                     <li class="flex items-center gap-2 rounded-full border border-stone-300 py-1 pl-1 pr-3 text-sm">
                                         <span class="size-5 shrink-0 rounded-full ring-1 ring-stone-300" style="background: {{ $product->swatchCss() }}"></span>
-                                        {{ $product->article_name }}
+                                        {{ $product->article_name }} <span class="text-xs text-stone-500">{{ $product->owned_count }} {{ \Illuminate\Support\Str::plural('spool', $product->owned_count) }}</span>
                                     </li>
                                 @endforeach
                             </ul>

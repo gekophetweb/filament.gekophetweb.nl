@@ -91,12 +91,15 @@ export function stlEstimate(config) {
         result: null,
         busy: false,
         failed: false,
+        /** A ZIP is sent as it is, without an estimate. */
+        isZip: false,
 
         async estimate(file) {
             this.result = null;
             this.failed = false;
+            this.isZip = /\.zip$/i.test(file?.name ?? '');
 
-            if (!file) {
+            if (!file || this.isZip) {
                 return;
             }
 

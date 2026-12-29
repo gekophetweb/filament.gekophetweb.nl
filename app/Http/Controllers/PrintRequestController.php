@@ -16,14 +16,14 @@ use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Print requests: signed-in requesters the owner allows send them through the share link, the owner downloads the STL.
+ * Print requests: signed-in requesters the owner allows send them through the share link, the owner downloads the STL or ZIP.
  */
 class PrintRequestController extends Controller
 {
     /**
      * The share link page: a sign-in button, or the form for an allowed requester with their own earlier
-     * requests (status and the owner's reply). The owner's in-stock filaments are the colors to pick in the
-     * form; everyone else with the link sees them as a plain list, as long as the owner takes requests.
+     * requests (status and the owner's reply). The owner's in-stock filaments, with how many spools of each, are the colors to pick
+     * in the form; everyone else with the link sees them as a plain list, as long as the owner takes requests.
      */
     public function create(string $token): Response
     {
@@ -37,7 +37,7 @@ class PrintRequestController extends Controller
                 'requester' => $requester,
                 'isAllowed' => $isAllowed,
                 'products' => $isAllowed || $owner->takesPrintRequests()
-                    ? FilamentProduct::query()->inStockFor($owner)->with('material')->orderBy('article_number')->get()
+                    ? FilamentProduct::query()->inStockFor($owner)->withOwnedCount($owner)->with('material')->orderBy('article_number')->get()
                     : collect(),
                 'ownRequests' => $isAllowed
                     ? $owner->printRequests()->where('requester_email', $requester->email)->with('colors.material')->latest()->limit(50)->get()
@@ -74,7 +74,7 @@ class PrintRequestController extends Controller
     }
 
     /**
-     * The requester deletes one of their own requests (and its STL). Someone else's request answers 404.
+     * The requester deletes one of their own requests (and its file). Someone else's request answers 404.
      */
     public function destroy(string $token, PrintRequest $printRequest): RedirectResponse
     {
@@ -92,7 +92,7 @@ class PrintRequestController extends Controller
     }
 
     /**
-     * Download the uploaded STL. Always as an attachment, never shown in the browser.
+     * Download the uploaded STL or ZIP. Always as an attachment, never shown in the browser.
      */
     public function download(PrintRequest $printRequest): StreamedResponse
     {

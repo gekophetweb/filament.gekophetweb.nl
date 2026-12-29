@@ -104,20 +104,32 @@ it('asks visitors to sign in before they can request a print', function () {
 it('shows the owner\'s in-stock colors to visitors who cannot send a request yet', function (?string $requesterEmail) {
     [$owner] = sharingOwner(0, requesterEmail: $requesterEmail, allowList: 'friend@example.com');
     $inStock = FilamentProduct::factory()->create(['article_name' => 'Jade White']);
-    Spool::factory()->for($owner)->create(['filament_product_id' => $inStock->id]);
+    Spool::factory()->for($owner)->count(2)->create(['filament_product_id' => $inStock->id, 'status' => SpoolStatus::Boxed]);
+    Spool::factory()->for($owner)->create(['filament_product_id' => $inStock->id, 'status' => SpoolStatus::OnSpool]);
+    Spool::factory()->for($owner)->create(['filament_product_id' => $inStock->id, 'status' => SpoolStatus::UsedUp]);
+    Spool::factory()->for(user())->create(['filament_product_id' => $inStock->id]);
     $usedUp = FilamentProduct::factory()->create(['article_name' => 'Used Up Red']);
     Spool::factory()->for($owner)->create(['filament_product_id' => $usedUp->id, 'status' => SpoolStatus::UsedUp]);
     $someoneElses = FilamentProduct::factory()->create(['article_name' => 'Neighbour Blue']);
     Spool::factory()->for(user())->create(['filament_product_id' => $someoneElses->id]);
 
     $this->get($owner->shareUrl())->assertOk()
-        ->assertSee(['Available colors', 'Jade White', $inStock->material->name])
+        ->assertSee(['Available colors', 'Jade White', $inStock->material->name, '3 spools'])
         ->assertDontSee(['Used Up Red', 'Neighbour Blue'])
         ->assertDontSee('name="colors[]"', false);
 })->with([
     'not signed in' => [null],
     'signed in but not on the list' => ['stranger@example.org'],
 ]);
+
+it('shows how many spools of each color are in stock in the request form', function () {
+    [$owner, $products] = sharingOwner(2);
+    Spool::factory()->for($owner)->create(['filament_product_id' => $products->last()->id, 'status' => SpoolStatus::OnSpool]);
+
+    $this->get($owner->shareUrl())->assertOk()
+        ->assertSee('name="colors[]"', false)
+        ->assertSeeText(['1 spool', '2 spools']);
+});
 
 it('leaves out the available colors when the form already lists them or nothing is in stock', function (int $filaments, ?string $requesterEmail) {
     [$owner] = sharingOwner($filaments, requesterEmail: $requesterEmail);
@@ -409,8 +421,8 @@ it('needs a name and an STL or a link', function () {
 
     $this->post(printRequestUrl($owner), [])->assertSessionHasErrors([
         'requester_name' => 'The requester name field is required.',
-        'stl' => 'Upload an STL file or paste a link to the model.',
-        'model_url' => 'Paste a link to the model or upload an STL file.',
+        'stl' => 'Upload an STL or ZIP file or paste a link to the model.',
+        'model_url' => 'Paste a link to the model or upload an STL or ZIP file.',
     ]);
     expect(PrintRequest::count())->toBe(0);
 });
@@ -638,4 +650,46 @@ it('deletes the STL file together with the request', function () {
 
     expect(PrintRequest::count())->toBe(0);
     Storage::disk('local')->assertMissing($printRequest->stl_path);
+});
+
+/** The bytes of a ZIP with one model in it. */
+function zipContents(): string
+{
+    $path = tempnam(sys_get_temp_dir(), 'zip');
+    $zip = new ZipArchive;
+    $zip->open($path, ZipArchive::OVERWRITE);
+    $zip->addFromString('parts/lid.stl', 'solid lid');
+    $zip->close();
+    $contents = (string) file_get_contents($path);
+    unlink($path);
+
+    return $contents;
+}
+
+it('stores an uploaded ZIP as it was sent, without an estimate, for the owner to download', function () {
+    Notification::fake();
+    [$owner] = sharingOwner(1);
+    $contents = zipContents();
+
+    $this->post(printRequestUrl($owner), ['requester_name' => 'Sam', 'stl' => UploadedFile::fake()->createWithContent('Parts.ZIP', $contents)])
+        ->assertSessionHasNoErrors();
+
+    $printRequest = $owner->printRequests()->sole();
+    expect($printRequest)
+        ->stl_path->toBe("print-requests/{$printRequest->uuid}.zip")
+        ->stl_original_name->toBe('Parts.ZIP')
+        ->stl_volume->toBeNull()
+        ->and(Storage::disk('local')->get($printRequest->stl_path))->toBe($contents)
+        ->and((new PrintRequestReceived($printRequest))->toMail($owner)->introLines)->toContain('ZIP file: Parts.ZIP');
+    $this->get($owner->shareUrl())->assertSee('No estimate for a ZIP file.');
+    $this->actingAs($owner)->get(route('print-requests.stl', $printRequest))->assertOk()->assertDownload('Parts.ZIP');
+});
+
+it('refuses a file that is only named .zip', function () {
+    [$owner] = sharingOwner(1);
+
+    $this->post(printRequestUrl($owner), ['requester_name' => 'Sam', 'stl' => UploadedFile::fake()->createWithContent('parts.zip', '<html>not a zip</html>')])
+        ->assertSessionHasErrors(['stl' => 'This ZIP file is empty or cannot be read.']);
+
+    expect(PrintRequest::count())->toBe(0)->and(Storage::disk('local')->allFiles())->toBe([]);
 });

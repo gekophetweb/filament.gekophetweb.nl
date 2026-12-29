@@ -16,7 +16,7 @@ use Illuminate\Http\Response;
 
 /**
  * A guest's print requests on a share link, as on the share page: pick from the owner's in-stock colours,
- * send one with an STL or a link, see your own with the owner's reply, delete one.
+ * send one with an STL, a ZIP or a link, see your own with the owner's reply, delete one.
  */
 class PrintRequestController extends Controller
 {
@@ -25,8 +25,10 @@ class PrintRequestController extends Controller
 
     public function colors(Request $request): AnonymousResourceCollection
     {
+        $owner = $this->owner($request);
+
         return GuestColorResource::collection(
-            FilamentProduct::query()->inStockFor($this->owner($request))->with('material')->orderBy('article_number')->get(),
+            FilamentProduct::query()->inStockFor($owner)->withOwnedCount($owner)->with('material')->orderBy('article_number')->get(),
         );
     }
 
@@ -54,7 +56,7 @@ class PrintRequestController extends Controller
         return (new GuestPrintRequestResource($printRequest->fresh('colors.material')))->response()->setStatusCode(201);
     }
 
-    /** Deletes one of the guest's own requests and its STL; anything else answers 404. */
+    /** Deletes one of the guest's own requests and its file; anything else answers 404. */
     public function destroy(Request $request, string $token, string $uuid): Response
     {
         $this->owner($request)->printRequests()
