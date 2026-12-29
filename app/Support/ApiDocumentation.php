@@ -698,7 +698,7 @@ class ApiDocumentation
                 ], optional: true)]),
             ],
             '/share/{token}/colors' => [
-                'get' => $operation('guestListColors', 'Colours to pick from', 'The owner\'s filaments that are in stock, with how many spools of each. No prices.', [
+                'get' => $operation('guestListColors', 'Colours to pick from', 'The owner\'s filaments that are in stock, with how many spools of each. No prices, and no support filament.', [
                     200 => $this->ok('The colours.', 'GuestColorList', ['data' => [['id' => 1, 'article_name' => 'Jade White', 'article_number' => '10100', 'material' => 'PLA', 'color_hex' => '#FFFFFF', 'color_hex_2' => null, 'in_stock' => 3]]]),
                 ] + $errors(validates: false)),
             ],

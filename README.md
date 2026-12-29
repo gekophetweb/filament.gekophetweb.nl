@@ -217,7 +217,7 @@ On **Share & export** (`/share-export`), *Create share link* makes a print reque
 *New link* replaces it (the old link stops working) and *Stop sharing* turns it off. The link is still behind
 `ALLOWED_IPS_WEB`, so set that to `*` (or add the requesters' networks) for people elsewhere to open it. While
 the link takes print requests, anyone who opens it sees the owner's in-stock colors (swatch, name, material and
-how many spools, boxed and on spool together; no prices), also without signing in. Old `/share/<token>/print-request` links redirect to it.
+how many spools, boxed and on spool together; no prices), grouped by filament type and without support filament, also without signing in. Old `/share/<token>/print-request` links redirect to it.
 
 The link takes print requests once the owner fills in **Who may request prints** on Share & export: one email,
 `@domain` or `*` (anyone with that email) per line. Empty means the page only says no requests are taken. Visitors
@@ -237,7 +237,7 @@ and finds the request under **Access requests** on Share & export (the Print req
 *Approve* adds the email to the list and emails the person; *Decline* tells them nothing, but the share link then
 says the owner does not take their requests. There is one request per email, so nobody can ask twice. Requesters
 give their name, an STL or ZIP file (at most `PRINT_REQUEST_MAX_UPLOAD_MB`, default 50) or a link to the model, and up to 4
-colors picked from the owner's in-stock filament. Under the form they see their own requests with the status and the
+colors picked from the owner's in-stock filament (support filament is not offered). Under the form they see their own requests with the status and the
 owner's reply. Requests land in the **Print requests** inbox (`/print-requests`, the nav shows the unread count).
 Opening one marks it read; there the owner downloads the file, marks it printed or declined (or unread again), writes a
 reply the requester sees and a private note only they see, or deletes it with its file. Folders show open, unread or

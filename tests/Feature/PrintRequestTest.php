@@ -6,6 +6,7 @@ use App\Http\Controllers\Auth\PrintRequesterEmailCodeController;
 use App\Livewire\PrintRequests;
 use App\Livewire\ShareAndExport;
 use App\Models\FilamentProduct;
+use App\Models\Material;
 use App\Models\PrintRequest;
 use App\Models\Spool;
 use App\Models\User;
@@ -129,6 +130,31 @@ it('shows how many spools of each color are in stock in the request form', funct
     $this->get($owner->shareUrl())->assertOk()
         ->assertSee('name="colors[]"', false)
         ->assertSeeText(['1 spool', '2 spools']);
+});
+
+it('groups the colors by filament type in collapsible groups', function (?string $requesterEmail) {
+    [$owner] = sharingOwner(0, requesterEmail: $requesterEmail);
+    foreach (['PLA' => 'Jade White', 'ASA' => 'Signal Red'] as $material => $color) {
+        $product = FilamentProduct::factory()->create(['article_name' => $color, 'material_id' => Material::firstOrCreate(['name' => $material])->id]);
+        Spool::factory()->for($owner)->create(['filament_product_id' => $product->id]);
+    }
+
+    $this->get($owner->shareUrl())->assertOk()
+        ->assertSeeInOrder(['<details', 'ASA', '1 color', 'Signal Red', '</details>', '<details', 'PLA', '1 color', 'Jade White', '</details>'], false);
+})->with([
+    'request form' => ['sam@example.com'],
+    'public list' => [null],
+]);
+
+it('does not offer support filament', function () {
+    [$owner] = sharingOwner(1);
+    $support = FilamentProduct::factory()->create(['article_name' => 'Nature', 'material_id' => Material::firstOrCreate(['name' => 'Support'])->id]);
+    Spool::factory()->for($owner)->create(['filament_product_id' => $support->id]);
+
+    $this->get($owner->shareUrl())->assertOk()->assertDontSee('value="'.$support->id.'"', false)->assertDontSee('Nature');
+    $this->post(printRequestUrl($owner), ['requester_name' => 'Sam', 'model_url' => 'https://example.com/m', 'colors' => [$support->id]])
+        ->assertSessionHasErrors(['colors.0' => 'Pick colors from the list.']);
+    expect(PrintRequest::count())->toBe(0);
 });
 
 it('leaves out the available colors when the form already lists them or nothing is in stock', function (int $filaments, ?string $requesterEmail) {

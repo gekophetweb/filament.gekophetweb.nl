@@ -123,14 +123,25 @@
                         <legend class="text-xs font-medium text-stone-500">
                             Colors (up to {{ \App\Models\PrintRequest::MAX_COLORS }}) · <span x-text="`${picked.length} picked`">0 picked</span>
                         </legend>
-                        <div class="mt-1 flex flex-wrap gap-2">
-                            @foreach ($products as $product)
-                                <label class="flex cursor-pointer items-center gap-2 rounded-full border border-stone-300 py-1 pl-1 pr-3 text-sm has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
-                                    <input type="checkbox" name="colors[]" value="{{ $product->id }}" x-model="picked" class="sr-only"
-                                           :disabled="picked.length >= max && ! picked.includes('{{ $product->id }}')">
-                                    <span class="h-5 w-5 shrink-0 rounded-full ring-1 ring-stone-300" style="background: {{ $product->swatchCss() }}"></span>
-                                    {{ $product->article_name }} <span class="text-xs text-stone-500">{{ $product->material->name }} · {{ $product->owned_count }} {{ \Illuminate\Support\Str::plural('spool', $product->owned_count) }}</span>
-                                </label>
+                        <div class="mt-2 space-y-3">
+                            @foreach ($products->groupBy('material.name')->sortKeys() as $materialName => $materialProducts)
+                                <x-filament-group :name="$materialName" :count="$materialProducts->count()">
+                                    <x-slot:extra>
+                                        <span x-data="{ ids: @js($materialProducts->pluck('id')->map(strval(...))->values()) }" x-cloak
+                                              x-show="picked.some((id) => ids.includes(id))"
+                                              x-text="`· ${picked.filter((id) => ids.includes(id)).length} picked`"></span>
+                                    </x-slot:extra>
+                                    <div class="flex flex-wrap gap-2">
+                                        @foreach ($materialProducts as $product)
+                                            <label class="flex cursor-pointer items-center gap-2 rounded-full border border-stone-300 py-1 pl-1 pr-3 text-sm has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+                                                <input type="checkbox" name="colors[]" value="{{ $product->id }}" x-model="picked" class="sr-only"
+                                                       :disabled="picked.length >= max && ! picked.includes('{{ $product->id }}')">
+                                                <span class="h-5 w-5 shrink-0 rounded-full ring-1 ring-stone-300" style="background: {{ $product->swatchCss() }}"></span>
+                                                {{ $product->article_name }} <span class="text-xs text-stone-500">{{ $product->owned_count }} {{ \Illuminate\Support\Str::plural('spool', $product->owned_count) }}</span>
+                                            </label>
+                                        @endforeach
+                                    </div>
+                                </x-filament-group>
                             @endforeach
                         </div>
                         @error('colors') <span class="text-xs text-red-700">{{ $message }}</span> @enderror
@@ -156,9 +167,8 @@
                 <h2 class="font-semibold">Available colors ({{ $products->count() }})</h2>
                 <div class="mt-3 space-y-3">
                     @foreach ($products->groupBy('material.name')->sortKeys() as $materialName => $materialProducts)
-                        <div>
-                            <h3 class="text-xs font-medium text-stone-500">{{ $materialName }}</h3>
-                            <ul class="mt-1 flex flex-wrap gap-2">
+                        <x-filament-group :name="$materialName" :count="$materialProducts->count()">
+                            <ul class="flex flex-wrap gap-2">
                                 @foreach ($materialProducts as $product)
                                     <li class="flex items-center gap-2 rounded-full border border-stone-300 py-1 pl-1 pr-3 text-sm">
                                         <span class="size-5 shrink-0 rounded-full ring-1 ring-stone-300" style="background: {{ $product->swatchCss() }}"></span>
@@ -166,7 +176,7 @@
                                     </li>
                                 @endforeach
                             </ul>
-                        </div>
+                        </x-filament-group>
                     @endforeach
                 </div>
             </section>
