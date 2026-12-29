@@ -21,7 +21,7 @@ class SubmitSuggestion
         ]);
         $suggestion->user()->associate($owner)->save();
 
-        if ($owner->emails_print_requests && $owner->email) {
+        if ($owner->emails_print_requests && $owner->email && $suggestion->claimOwnerEmail()) {
             $owner->notify(new SuggestionReceived($suggestion));
         }
 

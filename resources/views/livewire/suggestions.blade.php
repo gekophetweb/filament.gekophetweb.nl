@@ -1,9 +1,9 @@
-<div class="space-y-4">
+<div class="space-y-4" x-data="{ timer: null, init() { this.timer = setInterval(() => document.hidden || $wire.refreshChat(), 10000) }, destroy() { clearInterval(this.timer) } }">
     <div>
         <h1 class="text-xl font-semibold">Suggestions</h1>
         <p class="text-sm text-stone-500">
             Ideas and feedback from the Suggestions tab of your share link, sent by the people who may request prints.
-            They see the status and your replies there, and can answer.
+            They see the status there and can chat with you about them.
             @if (! $shareUrl || ! $takesRequests)
                 Nobody can send new ones right now. <a href="{{ route('share-export') }}" class="underline">Share &amp; export</a>
             @endif
@@ -75,36 +75,7 @@
                     <span class="rounded px-1.5 py-0.5 text-xs {{ $opened->status->badgeClasses() }}">{{ $opened->status->label() }}</span>
                 </div>
 
-                <p class="whitespace-pre-line text-sm text-stone-700">{{ $opened->body }}</p>
-
-                @foreach ($opened->messages as $entry)
-                    <div wire:key="message-{{ $entry->id }}" @class([
-                        'whitespace-pre-line rounded-md px-3 py-2 text-sm',
-                        'ml-6 bg-emerald-50 text-stone-800' => $entry->from_owner,
-                        'bg-stone-50 text-stone-700' => ! $entry->from_owner,
-                    ])>
-                        <span class="font-medium">{{ $entry->from_owner ? 'You' : $opened->requester_name }}</span>
-                        <span class="text-xs text-stone-500">· {{ $entry->created_at->format('j M, H:i') }}</span>
-                        <span class="block">{{ $entry->body }}</span>
-                    </div>
-                @endforeach
-
-                <form wire:submit="sendReply" class="space-y-2 border-t border-stone-100 pt-3">
-                    <label class="block">
-                        <span class="text-xs font-medium text-stone-500">Reply to {{ $opened->requester_name }}</span>
-                        <textarea wire:model="reply" rows="3" maxlength="{{ \App\Models\Suggestion::MAX_LENGTH }}" placeholder="Good idea, I'll get it next time…"
-                                  class="mt-1 w-full rounded-md border-stone-300 px-2 py-1.5 text-sm"></textarea>
-                        <span class="text-xs text-stone-500">They see it on your share link, can answer there, and get it by email.</span>
-                        @error('reply') <span class="block text-xs text-red-700">{{ $message }}</span> @enderror
-                    </label>
-                    <div class="flex items-center gap-3">
-                        <button type="submit" class="rounded-md bg-stone-900 px-3 py-1.5 text-sm text-white hover:bg-stone-700">Send reply</button>
-                        <span wire:loading wire:target="sendReply" class="text-sm text-stone-500">Sending…</span>
-                        @if ($replyEmailedTo)
-                            <span class="text-sm text-emerald-700" role="status">Sent, and emailed to {{ $replyEmailedTo }}.</span>
-                        @endif
-                    </div>
-                </form>
+                <x-owner-chat :thread="$opened" :max-length="\App\Models\Suggestion::MAX_LENGTH" :reply-sent="$replySent" :reply-emailed-to="$replyEmailedTo" />
 
                 <div class="flex flex-wrap gap-2 border-t border-stone-100 pt-3 text-sm">
                     @foreach (\App\Enums\SuggestionStatus::cases() as $status)

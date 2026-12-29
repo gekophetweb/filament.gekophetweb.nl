@@ -49,7 +49,7 @@ class SuggestionReplied extends Notification implements ShouldQueue
         $message->line('Status: '.$suggestion->status->label().'.');
 
         if ($suggestion->user->share_token) {
-            $message->action('Answer on the website', route('share.suggestions', $suggestion->user->share_token));
+            $message->action('Answer on the website', route('share.suggestions', $suggestion->user->share_token)."#suggestion-{$suggestion->uuid}");
         }
 
         return $message->line('Replying to this email does not reach '.$ownerName.'.');

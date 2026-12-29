@@ -11,8 +11,7 @@ use Illuminate\Notifications\Notification;
 use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
 
 /**
- * Emails the owner's reply on a print request to the requester's sign-in email.
- * The reply is kept as it was when saved, so a later edit gets its own email.
+ * Emails the owner's message on a print request to the requester's sign-in email, with a link to answer it.
  */
 #[DeleteWhenMissingModels]
 class PrintRequestReplied extends Notification implements ShouldQueue
@@ -50,7 +49,7 @@ class PrintRequestReplied extends Notification implements ShouldQueue
         $message->line('Status: '.$request->status->label().'.');
 
         if ($shareUrl = $request->user->shareUrl()) {
-            $message->action('See your requests', $shareUrl);
+            $message->action('Answer on the website', "{$shareUrl}#request-{$request->uuid}");
         }
 
         return $message->line('Replying to this email does not reach '.$ownerName.'.');

@@ -70,14 +70,16 @@ class SuggestionController extends Controller
         return new SuggestionResource($suggestion->load('messages')->loadCount('messages'));
     }
 
-    /** Reply in the conversation; the requester gets it by email. */
+    /** Reply in the conversation; the requester sees it on the share link and gets it by email. */
     public function reply(Request $request, string $uuid, ReplyToSuggestion $replyTo): JsonResponse
     {
         $suggestion = $this->find($request, $uuid);
         $body = $request->validate(['body' => ['required', 'string', 'max:'.Suggestion::MAX_LENGTH]])['body'];
 
-        return (new SuggestionMessageResource($replyTo->handle($suggestion, $body)))
-            ->additional(['meta' => ['emailed_to' => $suggestion->requester_email]])
+        [$message, $emailedTo] = $replyTo->handle($suggestion, $body);
+
+        return (new SuggestionMessageResource($message))
+            ->additional(['meta' => ['emailed_to' => $emailedTo]])
             ->response()
             ->setStatusCode(201);
     }

@@ -83,6 +83,13 @@ class AppServiceProvider extends ServiceProvider
             ->by(PrintRequester::current() ? 'requester:'.PrintRequester::current()->email : 'ip:'.$r->ip()));
         RateLimiter::for('suggestion', fn (Request $r) => Limit::perHour($limit('suggestions_per_hour'))
             ->by(PrintRequester::current() ? 'requester:'.PrintRequester::current()->email : 'ip:'.$r->ip()));
+        $requesterKey = fn (Request $r): string => PrintRequester::current() ? 'requester:'.PrintRequester::current()->email : 'ip:'.$r->ip();
+        RateLimiter::for('chat-message', fn (Request $r) => [
+            Limit::perHour($limit('chat_messages_per_hour'))->by('message:'.$requesterKey($r)),
+            ...($r->hasFile('stl') ? [Limit::perHour($limit('print_requests_per_hour'))->by('file:'.$requesterKey($r))] : []),
+        ]);
+        // An open chat asks for new messages every 10 seconds.
+        RateLimiter::for('chat-refresh', fn (Request $r) => Limit::perMinute(60)->by($requesterKey($r)));
         // Emailed sign-in codes, so the share link cannot be used to flood someone's inbox.
         RateLimiter::for('print-request-code', fn (Request $r) => [
             Limit::perHour($limit('print_request_codes_per_hour'))->by('ip:'.$r->ip()),

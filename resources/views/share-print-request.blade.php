@@ -21,31 +21,35 @@
                 <h2 class="font-semibold">Your requests</h2>
                 <ul class="mt-2 divide-y divide-stone-100">
                     @foreach ($ownRequests as $printRequest)
-                        <li class="space-y-1 py-2.5 text-sm">
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="rounded px-1.5 py-0.5 text-xs {{ $printRequest->status->badgeClasses() }}">{{ $printRequest->status->label() }}</span>
-                                <span class="min-w-0 flex-1 truncate">{{ $printRequest->stl_original_name ?? $printRequest->model_url }}</span>
-                                <span class="flex shrink-0 -space-x-1">
-                                    @foreach ($printRequest->colors as $color)
-                                        <span class="size-3.5 rounded-full ring-1 ring-white" style="background: {{ $color->swatchCss() }}" title="{{ $color->article_name }}"></span>
-                                    @endforeach
-                                </span>
-                                <span class="shrink-0 text-xs text-stone-500">{{ $printRequest->created_at->format('j M Y') }}</span>
-                                <form method="POST" action="{{ route('share.print-requests.destroy', [$owner->share_token, $printRequest]) }}"
-                                      x-data x-on:submit="confirm({{ \Illuminate\Support\Js::from("Delete this request? {$owner->name} no longer sees it.") }}) || $event.preventDefault()">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="shrink-0 rounded px-1.5 py-0.5 text-xs text-red-700 hover:bg-red-50">Delete</button>
-                                </form>
-                            </div>
-                            @if ($printRequest->stl_volume || $printRequest->hasZip())
-                                <x-filament-estimate :print-request="$printRequest" class="text-xs" />
-                            @endif
-                            @if ($printRequest->reply)
-                                <p class="whitespace-pre-line rounded-md bg-stone-50 px-2 py-1.5 text-stone-700">
-                                    <span class="font-medium">{{ $owner->name }}:</span> {{ $printRequest->reply }}
-                                </p>
-                            @endif
+                        <li class="text-sm">
+                            <x-guest-chat :thread="$printRequest" id="request-{{ $printRequest->uuid }}" :owner="$owner" :max-length="\App\Models\PrintRequest::MAX_MESSAGE_LENGTH" takes-files
+                                          :messages-url="route('share.print-requests.messages', [$owner->share_token, $printRequest])"
+                                          :send-url="route('share.print-requests.answer', [$owner->share_token, $printRequest])">
+                                <x-slot:summary>
+                                    <span class="rounded px-1.5 py-0.5 text-xs {{ $printRequest->status->badgeClasses() }}">{{ $printRequest->status->label() }}</span>
+                                    <span class="min-w-0 flex-1 truncate">{{ $printRequest->stl_original_name ?? $printRequest->model_url }}</span>
+                                    <span class="flex shrink-0 -space-x-1">
+                                        @foreach ($printRequest->colors as $color)
+                                            <span class="size-3.5 rounded-full ring-1 ring-white" style="background: {{ $color->swatchCss() }}" title="{{ $color->article_name }}"></span>
+                                        @endforeach
+                                    </span>
+                                    <span class="shrink-0 text-xs text-stone-500">{{ $printRequest->created_at->format('j M Y') }}</span>
+                                </x-slot:summary>
+
+                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        @if ($printRequest->stl_volume || $printRequest->hasZip())
+                                            <x-filament-estimate :print-request="$printRequest" class="text-xs" />
+                                        @endif
+                                    </div>
+                                    <form method="POST" action="{{ route('share.print-requests.destroy', [$owner->share_token, $printRequest]) }}"
+                                          x-data x-on:submit="confirm({{ \Illuminate\Support\Js::from("Delete this request with its chat and files? {$owner->name} no longer sees it.") }}) || $event.preventDefault()">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="shrink-0 rounded px-1.5 py-0.5 text-xs text-red-700 hover:bg-red-50">Delete request</button>
+                                    </form>
+                                </div>
+                            </x-guest-chat>
                         </li>
                     @endforeach
                 </ul>

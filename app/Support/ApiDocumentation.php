@@ -31,7 +31,7 @@ class ApiDocumentation
         'Account' => 'Who the token belongs to.',
         'Catalog' => 'Every filament the tracker knows about, with your own counts.',
         'Spools' => 'Your own spools. Spools are counted, not weighed.',
-        'Print requests' => 'Requests to print something, sent through your share link. Needs a token with `requests:read` / `requests:write`.',
+        'Print requests' => 'Requests to print something, sent through your share link, with their chat. Needs a token with `requests:read` / `requests:write`.',
         'Suggestions' => 'Ideas and feedback sent through your share link\'s suggestion box, with their conversation.',
         'Access requests' => 'People who signed in on your share link, are not on your requester list, and asked to be added.',
         'Share link (guests)' => 'For the people you give your share link to, from the Android app: sign in, ask for access, send print requests and suggestions. '
@@ -385,7 +385,7 @@ class ApiDocumentation
         $perPage = fn (int $max) => ['name' => 'per_page', 'in' => 'query', 'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => $max, 'default' => 50], 'description' => "Items per page, at most {$max}."];
         $folder = fn (string $toHandle) => ['name' => 'folder', 'in' => 'query', 'schema' => ['type' => 'string', 'enum' => PrintRequestController::FOLDERS, 'default' => 'all'], 'description' => "As in the inbox: `open` still to handle ({$toHandle}), `unread`, or `all`."];
         $read = ['type' => 'boolean', 'description' => '`true` marks it read, `false` unread again (it then counts in the `unread` folder).'];
-        $printRequest = $this->ok('The print request.', 'PrintRequest', ['data' => $this->examplePrintRequest()]);
+        $printRequest = $this->ok('The print request with its chat.', 'PrintRequest', ['data' => $this->examplePrintRequest(withChat: true)]);
         $suggestion = $this->ok('The suggestion with its conversation.', 'Suggestion', ['data' => $this->exampleSuggestion(withMessages: true)]);
         $accessRequest = $this->ok('The access request.', 'AccessRequest', ['data' => $this->exampleAccessRequest()]);
 
@@ -395,7 +395,7 @@ class ApiDocumentation
                     'tags' => ['Print requests'],
                     'operationId' => 'listPrintRequests',
                     'summary' => 'List print requests',
-                    'description' => 'Newest first. Listing does not mark anything read.',
+                    'description' => 'Newest first, with `messages_count` but without the messages and files. Listing does not mark anything read.',
                     'x-ability' => 'requests:read',
                     'parameters' => [
                         $folder('`open` or `accepted`'),
@@ -417,7 +417,7 @@ class ApiDocumentation
                     'tags' => ['Print requests'],
                     'operationId' => 'getPrintRequest',
                     'summary' => 'One print request',
-                    'description' => 'With the estimated filament and cost when it came with an STL (not for a ZIP). Does not mark it read; PATCH `read` does.',
+                    'description' => 'With the chat (`messages`), every file sent for it (`files`), and the estimated filament and cost when the current file is an STL (not for a ZIP). Does not mark it read; PATCH `read` does.',
                     'x-ability' => 'requests:read',
                     'parameters' => [$requestUuid],
                     'responses' => $this->spoolResponses($printRequest, write: false),
@@ -426,18 +426,18 @@ class ApiDocumentation
                     'tags' => ['Print requests'],
                     'operationId' => 'updatePrintRequest',
                     'summary' => 'Accept, decline, reply, or mark read',
-                    'description' => 'Send only the fields to change. A new or changed `reply` is emailed to the requester; `meta.reply_emailed_to` then holds the address. '
-                        .'An empty `reply` or `private_note` clears it.',
+                    'description' => 'Send only the fields to change. An empty `private_note` clears it. `reply` is from before the chat: a text that differs from your latest message is sent as a new one, '
+                        .'an empty one does nothing. Use POST /print-requests/{uuid}/messages instead.',
                     'x-ability' => 'requests:write',
                     'parameters' => [$requestUuid],
                     'requestBody' => $this->jsonBody([
                         'status' => ['type' => 'string', 'enum' => $this->values(PrintRequestStatus::cases()), 'description' => '`accepted` or `declined` for a new request, `printed` once done, `open` to reopen.'],
-                        'reply' => ['type' => ['string', 'null'], 'maxLength' => 2000, 'description' => 'Shown to the requester on the share link.'],
+                        'reply' => ['type' => ['string', 'null'], 'maxLength' => 2000, 'deprecated' => true, 'description' => 'Sent as a message in the chat.'],
                         'private_note' => ['type' => ['string', 'null'], 'maxLength' => 2000, 'description' => 'Only you see it.'],
                         'read' => $read,
                     ]),
                     'responses' => $this->spoolResponses($this->ok('The changed print request.', 'PrintRequestUpdated', [
-                        'data' => [...$this->examplePrintRequest(), 'status' => PrintRequestStatus::Accepted->value, 'reply' => 'Ready on Friday'],
+                        'data' => [...$this->examplePrintRequest(withChat: true), 'status' => PrintRequestStatus::Accepted->value, 'reply' => 'Ready on Friday'],
                         'meta' => ['reply_emailed_to' => 'sam@example.com'],
                     ])),
                 ],
@@ -445,7 +445,7 @@ class ApiDocumentation
                     'tags' => ['Print requests'],
                     'operationId' => 'deletePrintRequest',
                     'summary' => 'Delete a print request',
-                    'description' => 'Deletes it and its uploaded file for good. The requester no longer sees it either.',
+                    'description' => 'Deletes it with its chat and files for good. The requester no longer sees it either.',
                     'x-ability' => 'requests:write',
                     'parameters' => [$requestUuid],
                     'responses' => [204 => ['description' => 'Deleted. No body.']] + array_diff_key($this->spoolResponses($printRequest, write: false), [200 => true]),
@@ -456,12 +456,47 @@ class ApiDocumentation
                     'tags' => ['Print requests'],
                     'operationId' => 'downloadPrintRequestStl',
                     'summary' => 'Download the STL or ZIP',
-                    'description' => 'The uploaded file as `application/octet-stream`, with its original name. 404 when the request has no file.',
+                    'description' => 'The current file as `application/octet-stream`, with its original name: the one it was sent with, or the last updated one. 404 when the request has no file.',
                     'x-ability' => 'requests:read',
                     'parameters' => [$requestUuid],
                     'responses' => [
                         200 => ['description' => 'The STL or ZIP file.', 'content' => ['application/octet-stream' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
                     ] + array_diff_key($this->spoolResponses($printRequest, write: false), [200 => true]),
+                ],
+            ],
+            '/print-requests/{uuid}/files/{file}' => [
+                'get' => [
+                    'tags' => ['Print requests'],
+                    'operationId' => 'downloadPrintRequestFile',
+                    'summary' => 'Download any version of the file',
+                    'description' => 'One of the `files` of the request, earlier versions included, as `application/octet-stream` with its original name.',
+                    'x-ability' => 'requests:read',
+                    'parameters' => [
+                        $requestUuid,
+                        ['name' => 'file', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer'], 'description' => 'The `id` in `files`.'],
+                    ],
+                    'responses' => [
+                        200 => ['description' => 'The STL or ZIP file.', 'content' => ['application/octet-stream' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                    ] + array_diff_key($this->spoolResponses($printRequest, write: false), [200 => true]),
+                ],
+            ],
+            '/print-requests/{uuid}/messages' => [
+                'post' => [
+                    'tags' => ['Print requests'],
+                    'operationId' => 'replyToPrintRequest',
+                    'summary' => 'Write in the chat on a print request',
+                    'description' => 'The requester sees it on the share link and gets it by email, unless they still have an unread message they were emailed about; `meta.emailed_to` is then null.',
+                    'x-ability' => 'requests:write',
+                    'parameters' => [$requestUuid],
+                    'requestBody' => $this->jsonBody([
+                        'body' => ['type' => 'string', 'maxLength' => PrintRequest::MAX_MESSAGE_LENGTH, 'description' => 'The message.'],
+                    ], required: ['body']),
+                    'responses' => [
+                        201 => $this->ok('The new message.', 'PrintRequestMessageCreated', [
+                            'data' => ['from_owner' => true, 'body' => 'Ready on Friday', 'file' => null, 'created_at' => '2026-11-13T15:00:00+00:00'],
+                            'meta' => ['emailed_to' => 'sam@example.com'],
+                        ]),
+                    ] + array_diff_key($this->spoolResponses($printRequest), [200 => true]),
                 ],
             ],
             '/suggestions' => [
@@ -523,7 +558,7 @@ class ApiDocumentation
                     'tags' => ['Suggestions'],
                     'operationId' => 'replyToSuggestion',
                     'summary' => 'Reply to a suggestion',
-                    'description' => 'Adds your reply to the conversation and emails it to the requester; `meta.emailed_to` holds the address.',
+                    'description' => 'Adds your reply to the conversation. The requester gets it by email, unless they still have an unread message they were emailed about; `meta.emailed_to` is then null.',
                     'x-ability' => 'requests:write',
                     'parameters' => [$suggestionUuid],
                     'requestBody' => $this->jsonBody([
@@ -703,11 +738,11 @@ class ApiDocumentation
                 ] + $errors(validates: false)),
             ],
             '/share/{token}/print-requests' => [
-                'get' => $operation('guestListPrintRequests', 'Your print requests', 'The guest\'s own requests on this link, newest first, at most 50, with the owner\'s status and reply.', [
+                'get' => $operation('guestListPrintRequests', 'Your print requests', 'The guest\'s own requests on this link, newest first, at most 50, each with its status and chat, oldest message first. Marks the chats read.', [
                     200 => $this->ok('The requests.', 'GuestPrintRequestList', ['data' => [$guestRequest]]),
                 ] + $errors(validates: false)),
                 'post' => $operation('guestSendPrintRequest', 'Send a print request', 'As `multipart/form-data`. A file (STL or ZIP) or a link is required. Your name and verified email go with it; the owner gets an email.', [
-                    201 => $this->ok('The new request.', 'GuestPrintRequest', ['data' => [...$guestRequest, 'reply' => null, 'status' => PrintRequestStatus::Open->value]]),
+                    201 => $this->ok('The new request.', 'GuestPrintRequest', ['data' => [...$guestRequest, 'reply' => null, 'messages' => [], 'status' => PrintRequestStatus::Open->value]]),
                 ] + $errors(), ['requestBody' => [
                     'required' => true,
                     'content' => ['multipart/form-data' => ['schema' => ['type' => 'object', 'properties' => [
@@ -719,12 +754,24 @@ class ApiDocumentation
                 ]]),
             ],
             '/share/{token}/print-requests/{uuid}' => [
-                'delete' => [...$operation('guestDeletePrintRequest', 'Delete one of your print requests', 'Deletes it and its file; the owner no longer sees it.', [
+                'delete' => [...$operation('guestDeletePrintRequest', 'Delete one of your print requests', 'Deletes it with its chat and files; the owner no longer sees it.', [
                     204 => $deleted,
                 ] + $errors(validates: false)), 'parameters' => [$token, $uuid('print request')]],
             ],
+            '/share/{token}/print-requests/{uuid}/messages' => [
+                'post' => [...$operation('guestAnswerPrintRequest', 'Write in the chat, or send an updated file', 'Only on your own requests. As JSON, or as `multipart/form-data` with a file, which becomes the one to print. '
+                    .'A message, a file, or both. The owner gets an email, unless they still have an unread message they were emailed about.', [
+                        201 => $this->ok('Your message.', 'GuestPrintRequestMessage', ['data' => ['from_owner' => false, 'body' => 'This one is a bit taller.', 'file' => ['id' => 8, 'name' => 'benchy-v2.stl', 'size' => 1_302_084], 'created_at' => '2026-11-13T15:00:00+00:00']]),
+                    ] + $errors(), ['requestBody' => [
+                        'required' => true,
+                        'content' => ['multipart/form-data' => ['schema' => ['type' => 'object', 'properties' => [
+                            'body' => ['type' => 'string', 'maxLength' => PrintRequest::MAX_MESSAGE_LENGTH, 'description' => 'Required without `stl`.'],
+                            'stl' => ['type' => 'string', 'format' => 'binary', 'description' => 'An updated STL or ZIP file, at most `limits.max_upload_mb` MB.'],
+                        ]]]],
+                    ]]), 'parameters' => [$token, $uuid('print request')]],
+            ],
             '/share/{token}/suggestions' => [
-                'get' => $operation('guestListSuggestions', 'Your suggestions', 'The guest\'s own suggestions on this link, latest activity first, at most 50, each with its conversation, oldest message first.', [
+                'get' => $operation('guestListSuggestions', 'Your suggestions', 'The guest\'s own suggestions on this link, latest activity first, at most 50, each with its conversation, oldest message first. Marks the conversations read.', [
                     200 => $this->ok('The suggestions.', 'GuestSuggestionList', ['data' => [$guestSuggestion]]),
                 ] + $errors(validates: false)),
                 'post' => $operation('guestSendSuggestion', 'Send a suggestion', 'An idea or feedback for the owner, who gets an email.', [
@@ -837,11 +884,29 @@ class ApiDocumentation
                         'color_hex' => $nullable('string', '`#RRGGBB`.'),
                     ]]],
                     'notes' => $nullable('string', 'The requester\'s notes.'),
-                    'reply' => $nullable('string', 'Your reply, shown to the requester.'),
+                    'reply' => [...$nullable('string', 'Your latest message in the chat. Use `messages`.'), 'deprecated' => true],
+                    'messages_count' => ['type' => 'integer'],
+                    'messages' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PrintRequestMessageData'], 'description' => 'The chat after `notes`, oldest first. Only on a single request.'],
+                    'files' => ['type' => 'array', 'description' => 'Every file sent for the request, oldest first; the last one is `stl`. Only on a single request.', 'items' => ['type' => 'object', 'properties' => [
+                        'id' => ['type' => 'integer'],
+                        'name' => $nullable('string', 'Original file name.'),
+                        'size' => $nullable('integer', 'Bytes.'),
+                        'download_url' => ['type' => 'string', 'description' => 'GET it with the same token.'],
+                        'created_at' => ['type' => 'string', 'format' => 'date-time'],
+                    ]]],
                     'private_note' => $nullable('string', 'Your note, only for you.'),
                     'read_at' => $nullable('string', 'When you read it; null while unread.', ['format' => 'date-time']),
                     'created_at' => ['type' => 'string', 'format' => 'date-time'],
                     'updated_at' => ['type' => 'string', 'format' => 'date-time'],
+                ],
+            ],
+            'PrintRequestMessageData' => [
+                'type' => 'object',
+                'properties' => [
+                    'from_owner' => ['type' => 'boolean', 'description' => '`true` for the owner\'s messages, `false` for the requester\'s.'],
+                    'body' => $nullable('string', 'Null when only a file was sent.'),
+                    'file' => ['type' => ['object', 'null'], 'description' => 'The updated file sent with it: `id`, `name` and `size` (bytes).'],
+                    'created_at' => ['type' => 'string', 'format' => 'date-time'],
                 ],
             ],
             'SuggestionMessageData' => [
@@ -889,7 +954,11 @@ class ApiDocumentation
             'SuggestionPage' => $pageOf('SuggestionData'),
             'SuggestionMessageCreated' => ['type' => 'object', 'properties' => [
                 'data' => ['$ref' => '#/components/schemas/SuggestionMessageData'],
-                'meta' => ['type' => 'object', 'properties' => ['emailed_to' => ['type' => 'string']]],
+                'meta' => ['type' => 'object', 'properties' => ['emailed_to' => ['type' => ['string', 'null']]]],
+            ]],
+            'PrintRequestMessageCreated' => ['type' => 'object', 'properties' => [
+                'data' => ['$ref' => '#/components/schemas/PrintRequestMessageData'],
+                'meta' => ['type' => 'object', 'properties' => ['emailed_to' => ['type' => ['string', 'null']]]],
             ]],
             'AccessRequest' => $wrap('AccessRequestData'),
             'AccessRequestList' => ['type' => 'object', 'properties' => ['data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/AccessRequestData']]]],
@@ -998,11 +1067,13 @@ class ApiDocumentation
                 'estimate' => ['type' => ['object', 'null'], 'description' => 'As in PrintRequestData.'],
                 'colors' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/GuestColorData']],
                 'notes' => $nullable('string', 'Your notes.'),
-                'reply' => $nullable('string', 'The owner\'s reply.'),
+                'reply' => [...$nullable('string', 'The owner\'s latest message. Use `messages`.'), 'deprecated' => true],
+                'messages' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/PrintRequestMessageData'], 'description' => 'The chat after `notes`, oldest first.'],
                 'created_at' => ['type' => 'string', 'format' => 'date-time'],
                 'updated_at' => ['type' => 'string', 'format' => 'date-time'],
             ]],
             'GuestPrintRequest' => $wrap('GuestPrintRequestData'),
+            'GuestPrintRequestMessage' => $wrap('PrintRequestMessageData'),
             'GuestPrintRequestList' => $listOf('GuestPrintRequestData'),
             'GuestSuggestionData' => ['type' => 'object', 'properties' => [
                 'uuid' => ['type' => 'string', 'format' => 'uuid'],
@@ -1021,10 +1092,10 @@ class ApiDocumentation
     /** @return array<string, mixed> */
     private function exampleGuestPrintRequest(): array
     {
-        $example = $this->examplePrintRequest();
+        $example = $this->examplePrintRequest(withChat: true);
 
         return [
-            ...array_diff_key($example, array_flip(['requester_name', 'requester_email', 'private_note', 'read_at'])),
+            ...array_diff_key($example, array_flip(['requester_name', 'requester_email', 'private_note', 'read_at', 'messages_count', 'files'])),
             'status' => PrintRequestStatus::Accepted->value,
             'reply' => 'Ready on Friday',
             'stl' => array_diff_key($example['stl'], ['download_url' => true]),
@@ -1156,7 +1227,7 @@ class ApiDocumentation
     }
 
     /** @return array<string, mixed> */
-    private function examplePrintRequest(): array
+    private function examplePrintRequest(bool $withChat = false): array
     {
         return [
             'uuid' => '6b1e0c3a-2f4d-4e8a-9c7b-1d5f3a9e2c80',
@@ -1180,7 +1251,18 @@ class ApiDocumentation
             ],
             'colors' => [['id' => 1, 'article_name' => 'Jade White', 'article_number' => '10100', 'material' => 'PLA', 'color_hex' => '#FFFFFF']],
             'notes' => 'Two please.',
-            'reply' => null,
+            'reply' => 'Ready on Friday',
+            'messages_count' => 1,
+            ...($withChat ? [
+                'messages' => [['from_owner' => true, 'body' => 'Ready on Friday', 'file' => null, 'created_at' => '2026-11-12T20:00:00+00:00']],
+                'files' => [[
+                    'id' => 7,
+                    'name' => 'benchy.stl',
+                    'size' => 1_210_884,
+                    'download_url' => url('/api/v1/print-requests/6b1e0c3a-2f4d-4e8a-9c7b-1d5f3a9e2c80/files/7'),
+                    'created_at' => '2026-11-12T19:04:11+00:00',
+                ]],
+            ] : []),
             'private_note' => null,
             'read_at' => null,
             'created_at' => '2026-11-12T19:04:11+00:00',

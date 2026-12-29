@@ -30,6 +30,7 @@ class GuestPrintRequestResource extends JsonResource
             'colors' => GuestColorResource::collection($this->colors)->resolve($request),
             'notes' => $this->notes,
             'reply' => $this->reply,
+            'messages' => PrintRequestMessageResource::collection($this->messages)->resolve($request),
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),
         ];

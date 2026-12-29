@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Models\FilamentProduct;
 use App\Models\PrintRequest;
+use App\Models\PrintRequestFile;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -35,6 +36,15 @@ class PrintRequestResource extends JsonResource
             ])->all(),
             'notes' => $this->notes,
             'reply' => $this->reply,
+            'messages_count' => $this->whenCounted('messages'),
+            'messages' => PrintRequestMessageResource::collection($this->whenLoaded('messages')),
+            'files' => $this->whenLoaded('files', fn () => $this->files->map(fn (PrintRequestFile $file) => [
+                'id' => $file->id,
+                'name' => $file->original_name,
+                'size' => $file->size,
+                'download_url' => url("/api/v1/print-requests/{$this->uuid}/files/{$file->id}"),
+                'created_at' => $file->created_at?->toIso8601String(),
+            ])->all()),
             'private_note' => $this->private_note,
             'read_at' => $this->read_at?->toIso8601String(),
             'created_at' => $this->created_at?->toIso8601String(),

@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\AnswerPrintRequest;
 use App\Actions\SubmitPrintRequest;
 use App\Models\FilamentProduct;
 use App\Models\PrintRequest;
+use App\Models\PrintRequestFile;
 use App\Models\User;
 use App\Support\PrintRequester;
 use Illuminate\Http\RedirectResponse;
@@ -22,7 +24,7 @@ class PrintRequestController extends Controller
 {
     /**
      * The share link page: a sign-in button, or the form for an allowed requester with their own earlier
-     * requests (status and the owner's reply). The owner's in-stock filaments, with how many spools of each, are the colors to pick
+     * requests (status and the chat with the owner). The owner's in-stock filaments, with how many spools of each, are the colors to pick
      * in the form; everyone else with the link sees them as a plain list, as long as the owner takes requests.
      */
     public function create(string $token): Response
@@ -40,7 +42,7 @@ class PrintRequestController extends Controller
                     ? FilamentProduct::query()->inStockFor($owner)->withOwnedCount($owner)->with('material')->orderBy('article_number')->get()
                     : collect(),
                 'ownRequests' => $isAllowed
-                    ? $owner->printRequests()->where('requester_email', $requester->email)->with('colors.material')->latest()->limit(50)->get()
+                    ? $owner->printRequests()->where('requester_email', $requester->email)->with(['colors.material', 'messages', 'files'])->latest('updated_at')->limit(50)->get()
                     : collect(),
             ])
             ->header('Referrer-Policy', 'no-referrer')
@@ -74,17 +76,42 @@ class PrintRequestController extends Controller
     }
 
     /**
-     * The requester deletes one of their own requests (and its file). Someone else's request answers 404.
+     * The chat on one of the requester's own requests, for the open chat to show new messages in. Marks it read.
+     */
+    public function messages(string $token, PrintRequest $printRequest): Response
+    {
+        $owner = $this->ownerTakingRequests($token);
+        $this->ensureOwnRequest($owner, $printRequest);
+        abort_unless($owner->allowsPrintRequestsFrom((string) $printRequest->requester_email), 403);
+
+        return $this->chat($owner, $printRequest);
+    }
+
+    /**
+     * The requester writes in the chat on one of their own requests, sends an updated file, or both.
+     */
+    public function answer(Request $request, string $token, PrintRequest $printRequest, AnswerPrintRequest $answer): RedirectResponse|Response
+    {
+        $owner = $this->ownerTakingRequests($token);
+        $this->ensureOwnRequest($owner, $printRequest);
+        abort_unless($owner->allowsPrintRequestsFrom((string) $printRequest->requester_email), 403);
+
+        $data = $request->validateWithBag("answer-{$printRequest->uuid}", AnswerPrintRequest::rules(), AnswerPrintRequest::messages());
+
+        $answer->handle($owner, $printRequest, $data['body'] ?? null, $data['stl'] ?? null);
+
+        return $request->expectsJson()
+            ? $this->chat($owner, $printRequest)
+            : redirect()->route('share', $token)->withFragment("request-{$printRequest->uuid}")->with('answer_sent', $printRequest->uuid);
+    }
+
+    /**
+     * The requester deletes one of their own requests (and its files). Someone else's request answers 404.
      */
     public function destroy(string $token, PrintRequest $printRequest): RedirectResponse
     {
         $owner = User::query()->withShareToken($token)->firstOrFail();
-        $requester = PrintRequester::current();
-
-        abort_unless(
-            $requester !== null && $printRequest->user_id === $owner->id && $printRequest->requester_email === Str::lower($requester->email),
-            404,
-        );
+        $this->ensureOwnRequest($owner, $printRequest);
 
         $printRequest->delete();
 
@@ -92,7 +119,7 @@ class PrintRequestController extends Controller
     }
 
     /**
-     * Download the uploaded STL or ZIP. Always as an attachment, never shown in the browser.
+     * Download the current STL or ZIP. Always as an attachment, never shown in the browser.
      */
     public function download(PrintRequest $printRequest): StreamedResponse
     {
@@ -103,6 +130,33 @@ class PrintRequestController extends Controller
             $printRequest->stl_path,
             $printRequest->stl_original_name ?: "{$printRequest->uuid}.stl",
             ['Content-Type' => 'application/octet-stream', 'X-Content-Type-Options' => 'nosniff'],
+        );
+    }
+
+    /** Download one of the files sent for the request, earlier versions included. */
+    public function downloadFile(PrintRequest $printRequest, PrintRequestFile $file): StreamedResponse
+    {
+        Gate::authorize('view', $printRequest);
+
+        return $file->download();
+    }
+
+    /** Marked read before the messages are loaded, so one that comes in meanwhile stays unread. */
+    private function chat(User $owner, PrintRequest $printRequest): Response
+    {
+        $printRequest->markReadByRequester();
+
+        return response()->view('share.chat-messages', ['thread' => $printRequest->load(['messages', 'files']), 'owner' => $owner]);
+    }
+
+    /** 404 for a request that is not the signed-in requester's own on this link, or without a sign-in. */
+    private function ensureOwnRequest(User $owner, PrintRequest $printRequest): void
+    {
+        $requester = PrintRequester::current();
+
+        abort_unless(
+            $requester !== null && $printRequest->user_id === $owner->id && $printRequest->requester_email === Str::lower($requester->email),
+            404,
         );
     }
 

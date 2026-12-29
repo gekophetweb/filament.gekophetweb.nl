@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Enums\SuggestionStatus;
+use App\Models\Concerns\HasConversation;
+use App\Support\ChatEntry;
 use Database\Factories\SuggestionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Builder;
@@ -10,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
@@ -20,7 +23,7 @@ use Illuminate\Support\Str;
 class Suggestion extends Model
 {
     /** @use HasFactory<SuggestionFactory> */
-    use HasFactory;
+    use HasConversation, HasFactory;
 
     public const MAX_LENGTH = 2000;
 
@@ -46,30 +49,10 @@ class Suggestion extends Model
         return [
             'status' => SuggestionStatus::class,
             'read_at' => 'datetime',
+            'requester_unread' => 'boolean',
+            'owner_emailed' => 'boolean',
+            'requester_emailed' => 'boolean',
         ];
-    }
-
-    public function isUnread(): bool
-    {
-        return $this->read_at === null;
-    }
-
-    public function markRead(): void
-    {
-        if ($this->isUnread()) {
-            $this->forceFill(['read_at' => now()])->save();
-        }
-    }
-
-    public function markUnread(): void
-    {
-        $this->forceFill(['read_at' => null])->save();
-    }
-
-    /** @param  Builder<Suggestion>  $query */
-    public function scopeUnread(Builder $query): void
-    {
-        $query->whereNull('read_at');
     }
 
     /** @return BelongsTo<User, $this> */
@@ -88,20 +71,13 @@ class Suggestion extends Model
         return $this->hasMany(SuggestionMessage::class)->oldest()->orderBy('id');
     }
 
-    /**
-     * Add a message to the conversation. An answer from the requester marks the suggestion unread for the owner.
-     */
-    public function addMessage(string $body, bool $fromOwner): SuggestionMessage
+    /** @return Collection<int, ChatEntry> */
+    public function chatEntries(): Collection
     {
-        $message = $this->messages()->create(['from_owner' => $fromOwner, 'body' => trim($body)]);
-
-        if (! $fromOwner) {
-            $this->markUnread();
-        }
-
-        $this->touch();
-
-        return $message;
+        return collect([new ChatEntry('opening', false, $this->body, $this->created_at)])
+            ->concat($this->messages->map(fn (SuggestionMessage $message) => new ChatEntry(
+                "message-{$message->id}", $message->from_owner, $message->body, $message->created_at,
+            )));
     }
 
     /** @param  Builder<Suggestion>  $query */

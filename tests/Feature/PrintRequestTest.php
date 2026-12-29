@@ -334,9 +334,8 @@ it('lets the owner set who may request prints', function () {
 it('shows requesters only their own requests, with the status and the owner\'s reply but not the private note', function () {
     [$owner] = sharingOwner(1);
     PrintRequest::factory()->for($owner)->printed()->create([
-        'requester_email' => 'sam@example.com', 'model_url' => 'https://example.com/benchy',
-        'reply' => 'Ready on Friday', 'private_note' => 'Used the old roll',
-    ]);
+        'requester_email' => 'sam@example.com', 'model_url' => 'https://example.com/benchy', 'private_note' => 'Used the old roll',
+    ])->addMessage('Ready on Friday', fromOwner: true);
     PrintRequest::factory()->for($owner)->create(['requester_email' => 'other@example.com', 'model_url' => 'https://example.com/not-mine']);
     PrintRequest::factory()->create(['requester_email' => 'sam@example.com', 'model_url' => 'https://example.com/other-owner']);
 
@@ -353,8 +352,11 @@ it('lets the owner reply to a request and keep a private note', function () {
     Livewire::actingAs($owner)->test(PrintRequests::class)
         ->call('open', $request->uuid)
         ->set('reply', '  Ready on Friday ')
+        ->call('sendReply')
+        ->assertHasNoErrors()
+        ->assertSet('reply', '')
         ->set('privateNote', 'Used the old roll')
-        ->call('saveComments')
+        ->call('savePrivateNote')
         ->assertHasNoErrors()
         ->assertSee('Saved.');
 
@@ -371,8 +373,8 @@ it('emails a new reply to the requester with a link to the share page', function
     Livewire::actingAs($owner)->test(PrintRequests::class)
         ->call('open', $request->uuid)
         ->set('reply', "Ready on Friday.\n\nPick it up any time.")
-        ->call('saveComments')
-        ->assertSee('The reply is emailed to sam@example.com.');
+        ->call('sendReply')
+        ->assertSee('Sent, and emailed to sam@example.com.');
 
     Notification::assertSentOnDemand(PrintRequestReplied::class, function (PrintRequestReplied $notification, array $channels, AnonymousNotifiable $notifiable) use ($owner, $request) {
         $mail = $notification->toMail($notifiable);
@@ -382,20 +384,19 @@ it('emails a new reply to the requester with a link to the share page', function
             && $mail->subject === "{$owner->name} replied to your print request"
             && in_array('Ready on Friday.', $mail->introLines, true)
             && in_array('Pick it up any time.', $mail->introLines, true)
-            && $mail->actionUrl === $owner->shareUrl();
+            && $mail->actionUrl === $owner->shareUrl()."#request-{$request->uuid}";
     });
 });
 
-it('only emails a reply when it is new or changed and there is an email to send it to', function () {
+it('sends no email with a private note, or to a requester without an email address', function () {
     Notification::fake();
     $owner = user();
-    $replied = PrintRequest::factory()->for($owner)->create(['requester_email' => 'sam@example.com', 'reply' => 'Ready on Friday']);
+    $withEmail = PrintRequest::factory()->for($owner)->create(['requester_email' => 'sam@example.com']);
     $withoutEmail = PrintRequest::factory()->for($owner)->create(['requester_email' => null]);
 
     $component = Livewire::actingAs($owner)->test(PrintRequests::class);
-    $component->call('open', $replied->uuid)->set('privateNote', 'Used the old roll')->call('saveComments');
-    $component->call('open', $replied->uuid)->set('reply', '')->call('saveComments');
-    $component->call('open', $withoutEmail->uuid)->set('reply', 'Hi')->call('saveComments')->assertDontSee('The reply is emailed');
+    $component->call('open', $withEmail->uuid)->set('privateNote', 'Used the old roll')->call('savePrivateNote');
+    $component->call('open', $withoutEmail->uuid)->set('reply', 'Hi')->call('sendReply')->assertSee('Sent.')->assertDontSee('and emailed to');
 
     Notification::assertNothingSent();
 });
@@ -406,9 +407,9 @@ it('does not let the owner reply to someone else\'s request', function () {
     Livewire::actingAs(user())->test(PrintRequests::class)
         ->set('selected', $other->uuid)
         ->set('reply', 'Hi')
-        ->call('saveComments')
+        ->call('sendReply')
         ->assertNotFound();
-    expect($other->fresh()->reply)->toBeNull();
+    expect($other->messages()->count())->toBe(0);
 });
 
 it('takes a print request with an STL file and up to four colors from a visitor', function () {

@@ -57,7 +57,7 @@ it('documents every guest share endpoint', function () {
 
     expect($paths)->toContain('/share/{token}', '/share/{token}/email-code', '/share/{token}/email-code/verify',
         '/share/{token}/me', '/share/{token}/session', '/share/{token}/access-request', '/share/{token}/colors',
-        '/share/{token}/print-requests', '/share/{token}/print-requests/{uuid}', '/share/{token}/suggestions',
+        '/share/{token}/print-requests', '/share/{token}/print-requests/{uuid}', '/share/{token}/print-requests/{uuid}/messages', '/share/{token}/suggestions',
         '/share/{token}/suggestions/{uuid}', '/share/{token}/suggestions/{uuid}/messages', '/share/{token}/sso/exchange');
 });
 
