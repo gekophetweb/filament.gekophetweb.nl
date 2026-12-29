@@ -12,6 +12,9 @@ class Material extends Model
 {
     use HasFactory;
 
+    /** Material name of support filament ("Support for PLA" and so on, see ImportCatalog). */
+    public const SUPPORT = 'Support';
+
     /** @return HasMany<FilamentProduct, $this> */
     public function products(): HasMany
     {

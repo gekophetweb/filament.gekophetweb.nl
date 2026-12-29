@@ -113,7 +113,7 @@ class ImportCatalog
             }
 
             [$material, $line] = str_starts_with($type, 'Support')
-                ? ['Support', trim(Str::after($type, 'Support'))]
+                ? [Material::SUPPORT, trim(Str::after($type, 'Support'))]
                 : array_pad(explode(' ', $type, 2), 2, null);
 
             $hexes = array_map(function (string $rgba): string {
