@@ -95,7 +95,7 @@ class PrintRequesterEmailCodeController extends Controller
 
     private function ownerTakingRequests(string $token): User
     {
-        $owner = User::where('share_token', $token)->firstOrFail();
+        $owner = User::query()->withShareToken($token)->firstOrFail();
         abort_unless($owner->takesPrintRequests(), 404);
 
         return $owner;

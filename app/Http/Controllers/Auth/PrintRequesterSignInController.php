@@ -24,7 +24,7 @@ class PrintRequesterSignInController extends Controller
 {
     public function redirect(Request $request, string $token): SymfonyRedirect
     {
-        $owner = User::where('share_token', $token)->firstOrFail();
+        $owner = User::query()->withShareToken($token)->firstOrFail();
         abort_unless($owner->takesPrintRequests(), 404);
         // Started from the Android app (?app=1): the round trip ends in the app instead of on the share page.
         // The app must send a PKCE code_challenge, so only the app that started it can use the code it gets back.
@@ -85,7 +85,7 @@ class PrintRequesterSignInController extends Controller
         $name = $identity->getName() ?: Str::before($email, '@');
 
         if ($forApp) {
-            $owner = User::where('share_token', $token)->first();
+            $owner = User::query()->withShareToken($token)->first();
 
             return $owner
                 ? self::appRedirect(['code' => GuestExchangeCode::issue($owner, $email, $name, $challenge)])

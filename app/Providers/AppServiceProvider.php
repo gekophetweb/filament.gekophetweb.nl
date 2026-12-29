@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureOwner;
 use App\Support\Mail\DkimSigningTransport;
 use App\Support\PrintRequester;
 use App\Support\Sso\OidcProvider;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Socialite\Contracts\Factory as Socialite;
 use Laravel\Socialite\SocialiteManager;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -25,6 +27,9 @@ class AppServiceProvider extends ServiceProvider
         $this->configureSso();
         $this->configureRateLimiting();
         $this->configureDkim();
+
+        // Component updates go to Livewire's own URL; this keeps the page's owner check on them.
+        Livewire::addPersistentMiddleware(EnsureOwner::class);
     }
 
     /**

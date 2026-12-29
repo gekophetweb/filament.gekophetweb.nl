@@ -7,6 +7,7 @@ use App\Actions\Auth\ResolveSsoUser;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -25,6 +26,33 @@ class User extends Authenticatable
     protected $attributes = [
         'emails_print_requests' => true,
     ];
+
+    /**
+     * Whether this account gets the whole app. Everyone does while no owner is configured (OWNER_EMAILS);
+     * otherwise the others only send print requests and suggestions.
+     */
+    public function isOwner(): bool
+    {
+        $owners = config('access.owner_emails', []);
+
+        return $owners === [] || in_array(Str::lower((string) $this->email), $owners, true);
+    }
+
+    /** @param  Builder<User>  $query */
+    public function scopeOwners(Builder $query): void
+    {
+        $query->when(config('access.owner_emails', []), fn (Builder $q, array $owners) => $q->whereIn('email', $owners));
+    }
+
+    /**
+     * The owner of a share link. A link of an account that is no owner (any more) does not work.
+     *
+     * @param  Builder<User>  $query
+     */
+    public function scopeWithShareToken(Builder $query, string $token): void
+    {
+        $query->owners()->where('share_token', $token);
+    }
 
     /** @return HasMany<Spool, $this> */
     public function spools(): HasMany

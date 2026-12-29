@@ -1,10 +1,11 @@
 <?php
 
-use App\Http\Middleware\EnsureIpAllowed;
 use App\Http\Middleware\EnsureGuestAllowed;
+use App\Http\Middleware\EnsureIpAllowed;
+use App\Http\Middleware\EnsureOwner;
 use App\Http\Middleware\EnsureOwnerToken;
-use App\Http\Middleware\EnsureShareGuest;
 use App\Http\Middleware\EnsureSetupComplete;
+use App\Http\Middleware\EnsureShareGuest;
 use App\Http\Middleware\ThrottleAuthFailures;
 use App\Http\Middleware\ThrottleBeforeAuth;
 use App\Support\LocalEnvironment;
@@ -15,6 +16,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
 use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
@@ -46,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'abilities' => CheckAbilities::class,
             'ability' => CheckForAnyAbility::class,
             'owner' => EnsureOwnerToken::class,
+            'owner-page' => EnsureOwner::class,
             'share-guest' => EnsureShareGuest::class,
             'guest-allowed' => EnsureGuestAllowed::class,
         ]);
@@ -57,6 +60,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(before: HandlePrecognitiveRequests::class, prepend: EnsureSetupComplete::class);
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: ThrottleAuthFailures::class);
         $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: ThrottleBeforeAuth::class);
+        // Before records are looked up, so someone who is not an owner cannot tell which exist.
+        $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureOwner::class);
 
         // The light/dark choice is set by the browser's own script, so it cannot be encrypted.
         $middleware->encryptCookies(except: [Theme::COOKIE]);

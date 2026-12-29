@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\SetupSignInTestController;
 use App\Http\Controllers\Auth\SsoController;
 use App\Http\Controllers\MailSettingsController;
 use App\Http\Controllers\PrintRequestController;
+use App\Http\Controllers\RequestPagesController;
 use App\Http\Controllers\SpoolExportController;
 use App\Http\Controllers\SuggestionController;
 use App\Livewire\Catalog;
@@ -68,7 +69,14 @@ Route::post('/share/{token}/print-requests', [PrintRequestController::class, 'st
 Route::delete('/share/{token}/print-requests/{printRequest:uuid}', [PrintRequestController::class, 'destroy'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:share')->name('share.print-requests.destroy');
 
+// All that signed-in users who are not an owner (OWNER_EMAILS) can open, next to the share pages these lead to.
 Route::middleware(['auth', 'throttle:web'])->group(function () {
+    Route::get('/requests', [RequestPagesController::class, 'printRequests'])->name('requests');
+    Route::get('/requests/suggestions', [RequestPagesController::class, 'suggestions'])->name('requests.suggestions');
+    Route::post('/logout', [SsoController::class, 'logout'])->name('logout');
+});
+
+Route::middleware(['auth', 'throttle:web', 'owner-page'])->group(function () {
     Route::get('/', Catalog::class)->name('catalog');
     Route::get('/filaments/{product}', FilamentDetail::class)->name('filaments.show');
     Route::get('/usage', Usage::class)->name('usage');
@@ -80,5 +88,4 @@ Route::middleware(['auth', 'throttle:web'])->group(function () {
     Route::get('/suggestions', Suggestions::class)->name('suggestions');
     Route::get('/print-requests/{printRequest}/stl', [PrintRequestController::class, 'download'])->name('print-requests.stl');
     Route::get('/devices', Devices::class)->name('devices');
-    Route::post('/logout', [SsoController::class, 'logout'])->name('logout');
 });

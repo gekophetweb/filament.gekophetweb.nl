@@ -1,5 +1,6 @@
 @props(['owner'])
-{{-- Tabs at the top of the share link's pages. --}}
+{{-- Tabs at the top of the share link's pages. Signed-in users who are not an owner have the same links in their menu. --}}
+@if (auth()->guest() || auth()->user()->isOwner())
 <nav class="flex gap-1 border-b border-stone-200 text-sm" aria-label="Share link">
     @foreach ([
         'share' => ['Request a print', route('share', $owner->share_token)],
@@ -12,3 +13,4 @@
         ])>{{ $label }}</a>
     @endforeach
 </nav>
+@endif
