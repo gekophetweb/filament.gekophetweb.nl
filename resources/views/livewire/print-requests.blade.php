@@ -1,4 +1,4 @@
-<div class="space-y-4">
+<div class="space-y-4" x-data="{ timer: null, init() { this.timer = setInterval(() => document.hidden || $wire.refreshChat(), 10000) }, destroy() { clearInterval(this.timer) } }">
     <div class="flex flex-wrap items-end justify-between gap-3">
         <div>
             <h1 class="text-xl font-semibold">Print requests</h1>
@@ -18,7 +18,7 @@
         </div>
         <label class="flex items-center gap-2 text-sm" title="{{ $email }}">
             <input type="checkbox" wire:click="toggleEmails" @checked($emailsOn) class="rounded border-stone-300">
-            Email me at {{ $email }} for each new request or suggestion
+            Email me at {{ $email }} for new requests, suggestions and messages
         </label>
     </div>
 
@@ -52,12 +52,15 @@
                             <span class="min-w-0 flex-1">
                                 <span class="flex items-baseline justify-between gap-2">
                                     <span @class(['truncate', 'font-semibold' => $printRequest->isUnread()])>{{ $printRequest->requester_name }}</span>
-                                    <span class="shrink-0 text-xs text-stone-500">{{ $printRequest->created_at->diffForHumans(short: true) }}</span>
+                                    <span class="shrink-0 text-xs text-stone-500">{{ $printRequest->updated_at->diffForHumans(short: true) }}</span>
                                 </span>
                                 <span class="mt-0.5 flex items-center gap-2 text-xs text-stone-500">
                                     <span class="rounded px-1.5 py-0.5 {{ $printRequest->status->badgeClasses() }}">{{ $printRequest->status->label() }}</span>
                                     <span class="truncate">{{ $printRequest->stl_original_name ?? $printRequest->model_url }}</span>
-                                    <span class="ml-auto flex shrink-0 -space-x-1">
+                                    @if ($printRequest->messages_count)
+                                        <span class="ml-auto shrink-0" title="Messages">💬 {{ $printRequest->messages_count }}</span>
+                                    @endif
+                                    <span @class(['flex shrink-0 -space-x-1', 'ml-auto' => ! $printRequest->messages_count])>
                                         @foreach ($printRequest->colors as $color)
                                             <span class="size-3.5 rounded-full ring-1 ring-white" style="background: {{ $color->swatchCss() }}"></span>
                                         @endforeach
@@ -125,31 +128,19 @@
                     <p class="text-sm text-stone-500">No colors picked.</p>
                 @endif
 
-                @if ($opened->notes)
-                    <p class="whitespace-pre-line text-sm text-stone-700">{{ $opened->notes }}</p>
-                @endif
+                <x-owner-chat :thread="$opened" :max-length="\App\Models\PrintRequest::MAX_MESSAGE_LENGTH" :reply-sent="$replySent" :reply-emailed-to="$replyEmailedTo" />
 
-                <form wire:submit="saveComments" class="grid gap-3 border-t border-stone-100 pt-3 sm:grid-cols-2">
-                    <label class="block">
-                        <span class="text-xs font-medium text-stone-500">Reply to {{ $opened->requester_name }}</span>
-                        <textarea wire:model="reply" rows="3" maxlength="2000" placeholder="Ready on Friday, pick it up any time…"
-                                  class="mt-1 w-full rounded-md border-stone-300 px-2 py-1.5 text-sm"></textarea>
-                        <span class="text-xs text-stone-500">
-                            They see this with the status on your share link{{ $opened->requester_email ? ', and get it by email at '.$opened->requester_email.' when you save a new or changed reply' : '' }}.
-                        </span>
-                        @error('reply') <span class="block text-xs text-red-700">{{ $message }}</span> @enderror
-                    </label>
+                <form wire:submit="savePrivateNote" class="space-y-1 border-t border-stone-100 pt-3">
                     <label class="block">
                         <span class="text-xs font-medium text-stone-500">Private note</span>
-                        <textarea wire:model="privateNote" rows="3" maxlength="2000" placeholder="Only you see this."
+                        <textarea wire:model="privateNote" rows="2" maxlength="2000" placeholder="Only you see this."
                                   class="mt-1 w-full rounded-md border-stone-300 px-2 py-1.5 text-sm"></textarea>
-                        @error('privateNote') <span class="block text-xs text-red-700">{{ $message }}</span> @enderror
                     </label>
-                    <div class="flex items-center gap-3 sm:col-span-2">
-                        <button type="submit" class="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-50">Save reply and note</button>
-                        <span wire:loading wire:target="saveComments" class="text-sm text-stone-500">Saving…</span>
-                        @if ($commentsSaved)
-                            <span class="text-sm text-emerald-700" role="status">Saved.{{ $replyEmailedTo ? " The reply is emailed to {$replyEmailedTo}." : '' }}</span>
+                    @error('privateNote') <p class="text-xs text-red-700">{{ $message }}</p> @enderror
+                    <div class="flex items-center gap-3">
+                        <button type="submit" class="rounded-md border border-stone-300 px-3 py-1.5 text-sm hover:bg-stone-50">Save note</button>
+                        @if ($noteSaved)
+                            <span class="text-sm text-emerald-700" role="status">Saved.</span>
                         @endif
                     </div>
                 </form>
@@ -165,7 +156,7 @@
                         <button type="button" wire:click="setStatus('{{ $opened->uuid }}', 'open')" class="rounded-md border border-stone-300 px-3 py-1.5 hover:bg-stone-50">Reopen</button>
                     @endif
                     <button type="button" wire:click="markUnread('{{ $opened->uuid }}')" class="rounded-md border border-stone-300 px-3 py-1.5 hover:bg-stone-50">Mark unread</button>
-                    <button type="button" wire:click="delete('{{ $opened->uuid }}')" wire:confirm="Delete this request and its file?"
+                    <button type="button" wire:click="delete('{{ $opened->uuid }}')" wire:confirm="Delete this request with its chat and files?"
                             class="ml-auto rounded-md px-3 py-1.5 text-red-700 hover:bg-red-50">Delete</button>
                 </div>
             </article>

@@ -26,8 +26,8 @@
             ['Devices', route('devices'), ['devices'], 0],
             ['API docs', route('docs.api'), ['docs.*'], 0],
         ] : [
-            ['Print requests', route('requests'), ['requests', 'share'], 0],
-            ['Suggestions', route('requests.suggestions'), ['requests.suggestions', 'share.suggestions'], 0],
+            ['Print requests', route('requests'), ['requests', 'share'], \App\Models\PrintRequest::query()->unreadByRequester((string) auth()->user()->email)->count()],
+            ['Suggestions', route('requests.suggestions'), ['requests.suggestions', 'share.suggestions'], \App\Models\Suggestion::query()->unreadByRequester((string) auth()->user()->email)->count()],
         ])
         <header class="site-header border-b border-stone-200 bg-white">
             <div class="header-inner mx-auto flex max-w-7xl items-center gap-6 px-4 py-3">

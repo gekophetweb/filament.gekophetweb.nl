@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Actions\SavePrintRequestComments;
+use App\Actions\ReplyToPrintRequest;
 use App\Enums\PrintRequestStatus;
 use App\Http\Controllers\Controller;
+use App\Http\Resources\PrintRequestMessageResource;
 use App\Http\Resources\PrintRequestResource;
 use App\Models\PrintRequest;
+use App\Models\PrintRequestFile;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
@@ -37,7 +40,8 @@ class PrintRequestController extends Controller
             ->when(($filters['folder'] ?? null) === 'open', fn (Builder $query) => $query->whereIn('status', PrintRequestStatus::toHandle()))
             ->when(($filters['folder'] ?? null) === 'unread', fn (Builder $query) => $query->unread())
             ->when(isset($filters['status']), fn (Builder $query) => $query->where('status', $filters['status']))
-            ->with('colors.material')
+            ->with(['colors.material', 'latestReply'])
+            ->withCount('messages')
             ->latest()
             ->paginate((int) ($filters['per_page'] ?? 50))
             ->withQueryString();
@@ -49,13 +53,14 @@ class PrintRequestController extends Controller
     {
         $this->authorize('view', $printRequest);
 
-        return new PrintRequestResource($printRequest->load('colors.material'));
+        return new PrintRequestResource($this->withChat($printRequest));
     }
 
     /**
-     * Change the status, the reply (emailed to the requester when new or changed), the private note, or read/unread.
+     * Change the status, the private note, or read/unread. A `reply` that differs from the owner's latest message
+     * is sent as a new one, for app versions from before the chat.
      */
-    public function update(Request $request, PrintRequest $printRequest, SavePrintRequestComments $comments): PrintRequestResource
+    public function update(Request $request, PrintRequest $printRequest, ReplyToPrintRequest $replyTo): PrintRequestResource
     {
         $this->authorize('update', $printRequest);
 
@@ -74,20 +79,34 @@ class PrintRequestController extends Controller
             $data['read'] ? $printRequest->markRead() : $printRequest->markUnread();
         }
 
-        $emailedTo = null;
-        if (array_key_exists('reply', $data) || array_key_exists('private_note', $data)) {
-            $emailedTo = $comments->handle(
-                $printRequest,
-                array_key_exists('reply', $data) ? $data['reply'] : $printRequest->reply,
-                array_key_exists('private_note', $data) ? $data['private_note'] : $printRequest->private_note,
-            );
+        if (array_key_exists('private_note', $data)) {
+            $printRequest->forceFill(['private_note' => $data['private_note']])->save();
         }
 
-        return (new PrintRequestResource($printRequest->load('colors.material')))
+        $emailedTo = null;
+        if (filled($data['reply'] ?? null) && trim($data['reply']) !== $printRequest->reply) {
+            [, $emailedTo] = $replyTo->handle($printRequest, $data['reply']);
+        }
+
+        return (new PrintRequestResource($this->withChat($printRequest)))
             ->additional(['meta' => ['reply_emailed_to' => $emailedTo]]);
     }
 
-    /** Deletes the request and its STL file. */
+    /** Write in the chat; the requester sees it on the share link and gets it by email. */
+    public function reply(Request $request, PrintRequest $printRequest, ReplyToPrintRequest $replyTo): JsonResponse
+    {
+        $this->authorize('update', $printRequest);
+        $body = $request->validate(['body' => ['required', 'string', 'max:'.PrintRequest::MAX_MESSAGE_LENGTH]])['body'];
+
+        [$message, $emailedTo] = $replyTo->handle($printRequest, $body);
+
+        return (new PrintRequestMessageResource($message))
+            ->additional(['meta' => ['emailed_to' => $emailedTo]])
+            ->response()
+            ->setStatusCode(201);
+    }
+
+    /** Deletes the request with its chat and every file. */
     public function destroy(PrintRequest $printRequest): Response
     {
         $this->authorize('delete', $printRequest);
@@ -96,7 +115,20 @@ class PrintRequestController extends Controller
         return response()->noContent();
     }
 
-    /** The uploaded STL or ZIP, always as a download. */
+    /** One of the files sent for the request, earlier versions included. */
+    public function file(PrintRequest $printRequest, PrintRequestFile $file): StreamedResponse
+    {
+        $this->authorize('view', $printRequest);
+
+        return $file->download();
+    }
+
+    private function withChat(PrintRequest $printRequest): PrintRequest
+    {
+        return $printRequest->load(['colors.material', 'latestReply', 'messages.file', 'files'])->loadCount('messages');
+    }
+
+    /** The current STL or ZIP, always as a download. */
     public function stl(PrintRequest $printRequest): StreamedResponse
     {
         $this->authorize('view', $printRequest);

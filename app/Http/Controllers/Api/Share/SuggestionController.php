@@ -29,10 +29,11 @@ class SuggestionController extends Controller
         return GuestSuggestionResource::collection(
             $this->owner($request)->suggestions()
                 ->where('requester_email', $this->guest($request)->email)
-                ->with('messages')
                 ->latest('updated_at')
                 ->limit(self::LIMIT)
-                ->get(),
+                ->get()
+                ->each(fn (Suggestion $suggestion) => $suggestion->markReadByRequester())
+                ->load('messages'),
         );
     }
 

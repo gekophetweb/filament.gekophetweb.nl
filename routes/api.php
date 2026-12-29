@@ -38,6 +38,7 @@ Route::middleware(['ip:api', 'auth-failures', 'throttle-ip:api-ip', 'auth:sanctu
         Route::get('/print-requests', [PrintRequestController::class, 'index']);
         Route::get('/print-requests/{printRequest}', [PrintRequestController::class, 'show']);
         Route::get('/print-requests/{printRequest}/stl', [PrintRequestController::class, 'stl']);
+        Route::get('/print-requests/{printRequest}/files/{file}', [PrintRequestController::class, 'file'])->whereNumber('file')->scopeBindings();
         Route::get('/suggestions', [SuggestionController::class, 'index']);
         Route::get('/suggestions/{uuid}', [SuggestionController::class, 'show']);
         Route::get('/access-requests', [AccessRequestController::class, 'index']);
@@ -45,6 +46,7 @@ Route::middleware(['ip:api', 'auth-failures', 'throttle-ip:api-ip', 'auth:sanctu
 
     Route::middleware(['abilities:requests:write', 'throttle:api-write'])->group(function () {
         Route::patch('/print-requests/{printRequest}', [PrintRequestController::class, 'update']);
+        Route::post('/print-requests/{printRequest}/messages', [PrintRequestController::class, 'reply']);
         Route::delete('/print-requests/{printRequest}', [PrintRequestController::class, 'destroy']);
         Route::patch('/suggestions/{uuid}', [SuggestionController::class, 'update']);
         Route::post('/suggestions/{uuid}/messages', [SuggestionController::class, 'reply']);
@@ -55,4 +57,4 @@ Route::middleware(['ip:api', 'auth-failures', 'throttle-ip:api-ip', 'auth:sanctu
 });
 
 // Guests on a share link (the Android app): /api/v1/share/{token}/...
-require __DIR__."/api-share.php";
+require __DIR__.'/api-share.php';

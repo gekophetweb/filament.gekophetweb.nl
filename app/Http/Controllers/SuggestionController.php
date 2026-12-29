@@ -14,7 +14,7 @@ use Illuminate\Support\Str;
 
 /**
  * The Suggestions tab of the share link: the same signed-in, allowed requesters who send print requests
- * send the owner ideas or feedback, see their status and the owner's replies, and answer them.
+ * send the owner ideas or feedback, see their status and chat with the owner about them.
  */
 class SuggestionController extends Controller
 {
@@ -55,26 +55,40 @@ class SuggestionController extends Controller
     }
 
     /**
-     * The requester answers in the conversation on one of their own suggestions.
+     * The chat on one of the requester's own suggestions, for the open chat to show new messages in. Marks it read.
      */
-    public function answer(Request $request, string $token, string $suggestion, AnswerSuggestion $answerSuggestion): RedirectResponse
+    public function messages(string $token, string $suggestion): Response
+    {
+        [$owner, $requester] = $this->allowedRequester($token);
+        abort_if($requester === null, 404);
+
+        return $this->chat($owner, $this->ownSuggestion($owner, $requester, $suggestion));
+    }
+
+    /**
+     * The requester writes in the chat on one of their own suggestions.
+     */
+    public function answer(Request $request, string $token, string $suggestion, AnswerSuggestion $answerSuggestion): RedirectResponse|Response
     {
         [$owner, $requester] = $this->allowedRequester($token);
 
         if ($requester === null) {
+            abort_if($request->expectsJson(), 401);
+
             return redirect()->route('share.suggestions', $token);
         }
 
-        // Only the requester's own suggestions on this link; anything else answers 404.
-        $own = $owner->suggestions()->where('uuid', $suggestion)->where('requester_email', Str::lower($requester->email))->firstOrFail();
+        $own = $this->ownSuggestion($owner, $requester, $suggestion);
 
         $data = $request->validateWithBag("answer-{$own->uuid}", [
             'body' => ['required', 'string', 'max:'.Suggestion::MAX_LENGTH],
-        ], ['body.required' => 'Write your answer first.']);
+        ], ['body.required' => 'Write a message first.']);
 
         $answerSuggestion->handle($owner, $own, $data['body']);
 
-        return redirect()->route('share.suggestions', $token)->withFragment("suggestion-{$own->uuid}")->with('answer_sent', $own->uuid);
+        return $request->expectsJson()
+            ? $this->chat($owner, $own)
+            : redirect()->route('share.suggestions', $token)->withFragment("suggestion-{$own->uuid}")->with('answer_sent', $own->uuid);
     }
 
     /**
@@ -86,10 +100,23 @@ class SuggestionController extends Controller
         $requester = PrintRequester::current();
         abort_if($requester === null, 404);
 
-        // Only the requester's own suggestions on this link; anything else answers 404.
-        $owner->suggestions()->where('uuid', $suggestion)->where('requester_email', Str::lower($requester->email))->firstOrFail()->delete();
+        $this->ownSuggestion($owner, $requester, $suggestion)->delete();
 
         return redirect()->route('share.suggestions', $token)->with('suggestion_deleted', true);
+    }
+
+    /** Marked read before the messages are loaded, so one that comes in meanwhile stays unread. */
+    private function chat(User $owner, Suggestion $suggestion): Response
+    {
+        $suggestion->markReadByRequester();
+
+        return response()->view('share.chat-messages', ['thread' => $suggestion->load('messages'), 'owner' => $owner]);
+    }
+
+    /** Only the requester's own suggestions on this link; anything else answers 404. */
+    private function ownSuggestion(User $owner, PrintRequester $requester, string $uuid): Suggestion
+    {
+        return $owner->suggestions()->where('uuid', $uuid)->where('requester_email', Str::lower($requester->email))->firstOrFail();
     }
 
     /**

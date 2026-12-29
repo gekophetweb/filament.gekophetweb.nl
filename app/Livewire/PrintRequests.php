@@ -2,7 +2,7 @@
 
 namespace App\Livewire;
 
-use App\Actions\SavePrintRequestComments;
+use App\Actions\ReplyToPrintRequest;
 use App\Enums\PrintRequestStatus;
 use App\Models\PrintRequest;
 use Illuminate\Contracts\View\View;
@@ -17,7 +17,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 
 /**
- * Inbox of print requests visitors sent through your share link. Opening one marks it read.
+ * Inbox of print requests visitors sent through your share link, with the chat on each. Opening one marks it read.
  */
 #[Layout('layouts.app')]
 #[Title('Print requests')]
@@ -35,18 +35,20 @@ class PrintRequests extends Component
     #[Url(as: 'request')]
     public ?string $selected = null;
 
-    /** Reply on the opened request; the requester sees it on the share link and gets it by email when it is new or changed. */
-    #[Validate(['nullable', 'string', 'max:2000'])]
+    /** The message being written on the opened request. */
+    #[Validate(['required', 'string', 'max:'.PrintRequest::MAX_MESSAGE_LENGTH])]
     public string $reply = '';
 
     /** Note on the opened request that only the owner sees. */
     #[Validate(['nullable', 'string', 'max:2000'])]
     public string $privateNote = '';
 
-    public bool $commentsSaved = false;
+    public bool $noteSaved = false;
 
-    /** Where the last saved reply was emailed, if it was new or changed. */
+    /** Address the last message was emailed to, for the confirmation. */
     public ?string $replyEmailedTo = null;
+
+    public bool $replySent = false;
 
     public function mount(): void
     {
@@ -67,21 +69,43 @@ class PrintRequests extends Component
 
         $printRequest->markRead();
         $this->selected = $printRequest->uuid;
-        $this->reply = (string) $printRequest->reply;
         $this->privateNote = (string) $printRequest->private_note;
-        $this->commentsSaved = false;
-        $this->replyEmailedTo = null;
+        $this->reset('reply', 'replyEmailedTo', 'replySent', 'noteSaved');
         $this->resetValidation();
     }
 
-    public function saveComments(SavePrintRequestComments $comments): void
+    /** Called every few seconds while the page is in view: new messages show up, and what you look at is read. */
+    public function refreshChat(): void
+    {
+        if ($this->selected) {
+            Auth::user()->printRequests()->where('uuid', $this->selected)->first()?->markRead();
+        }
+    }
+
+    /**
+     * Write in the chat on the opened request.
+     */
+    public function sendReply(ReplyToPrintRequest $replyTo): void
     {
         $printRequest = $this->find((string) $this->selected);
         Gate::authorize('update', $printRequest);
-        $this->validate();
+        $this->validateOnly('reply');
 
-        $this->replyEmailedTo = $comments->handle($printRequest, $this->reply, $this->privateNote);
-        $this->commentsSaved = true;
+        [, $this->replyEmailedTo] = $replyTo->handle($printRequest, $this->reply);
+
+        $this->reset('reply');
+        $this->replySent = true;
+    }
+
+    public function savePrivateNote(): void
+    {
+        $printRequest = $this->find((string) $this->selected);
+        Gate::authorize('update', $printRequest);
+        $this->validateOnly('privateNote');
+
+        $note = trim($this->privateNote);
+        $printRequest->forceFill(['private_note' => $note === '' ? null : $note])->save();
+        $this->noteSaved = true;
     }
 
     public function close(): void
@@ -137,11 +161,12 @@ class PrintRequests extends Component
             ->when($this->show === 'open', fn (Builder $query) => $query->whereIn('status', PrintRequestStatus::toHandle()))
             ->when($this->show === 'unread', fn (Builder $query) => $query->unread())
             ->with('colors')
-            ->latest()
+            ->withCount('messages')
+            ->latest('updated_at')
             ->paginate(25);
 
         $opened = $this->selected
-            ? $user->printRequests()->where('uuid', $this->selected)->with('colors.material')->first()
+            ? $user->printRequests()->where('uuid', $this->selected)->with(['colors.material', 'messages', 'files'])->first()
             : null;
 
         return view('livewire.print-requests', [

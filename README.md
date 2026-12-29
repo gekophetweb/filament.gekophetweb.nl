@@ -237,12 +237,21 @@ and finds the request under **Access requests** on Share & export (the Print req
 *Approve* adds the email to the list and emails the person; *Decline* tells them nothing, but the share link then
 says the owner does not take their requests. There is one request per email, so nobody can ask twice. Requesters
 give their name, an STL or ZIP file (at most `PRINT_REQUEST_MAX_UPLOAD_MB`, default 50) or a link to the model, and up to 4
-colors picked from the owner's in-stock filament (support filament is not offered). Under the form they see their own requests with the status and the
-owner's reply. Requests land in the **Print requests** inbox (`/print-requests`, the nav shows the unread count).
-Opening one marks it read; there the owner downloads the file, marks it printed or declined (or unread again), writes a
-reply the requester sees and a private note only they see, or deletes it with its file. Folders show open, unread or
+colors picked from the owner's in-stock filament (support filament is not offered). Above the form they see their own requests with the status and
+a chat with the owner. Requests land in the **Print requests** inbox (`/print-requests`, the nav shows the unread count).
+Opening one marks it read; there the owner downloads the file, marks it printed or declined (or unread again), chats with
+the requester, keeps a private note only they see, or deletes it with its chat and files. Folders show open, unread or
 all requests. A ZIP is kept as it was sent: never unpacked, and without a filament estimate. Uploaded files are kept in
 `storage/app/private/print-requests`. Each requester may send `RATE_LIMIT_PRINT_REQUESTS_PER_HOUR` (default 10) requests an hour.
+
+In the chat on a print request the requester can also send an updated STL or ZIP. That becomes the file to print,
+with its own estimate; earlier versions stay in the chat, where the owner can download them. Updated files count
+towards the same hourly limit as new requests.
+
+The chats on print requests and suggestions work the same. Both sides can write at any time, whatever the status,
+at most 2000 characters per message and `RATE_LIMIT_CHAT_MESSAGES_PER_HOUR` (default 60) messages an hour per
+requester. An open chat shows new messages within about 10 seconds. New messages are marked unread for the other
+side and emailed, but nobody gets another email while they still have an unread message they were emailed about.
 
 The owner also gets an email for each new request (turn it off on the inbox page). Replying goes to the requester
 (their verified sign-in email). Set up real delivery in the [Mail settings](#mail-settings); with the default
@@ -250,20 +259,18 @@ The owner also gets an email for each new request (turn it off on the inbox page
 
 The share link has a second tab, **Suggestions** (`/share/<token>/suggestions`), where the same signed-in
 requesters send ideas or feedback that are not a print request (at most 2000 characters,
-`RATE_LIMIT_SUGGESTIONS_PER_HOUR`, default 10, per requester, answers included). There they see their own
-suggestions with the status (Open, Planned, Done or Declined) and the conversation, and answer the owner's
-replies. Signing in on either tab comes back to that tab.
+`RATE_LIMIT_SUGGESTIONS_PER_HOUR`, default 10, per requester). There they see their own
+suggestions with the status (Open, Planned, Done or Declined) and chat with the owner about them. Signing in on either tab comes back to that tab.
 
 Suggestions land on the owner's **Suggestions** page (`/suggestions`, with its own unread count in the nav;
-folders Open, Unread and All). There the owner sets the status, replies (emailed to the requester, with a
-link to answer on the website), marks unread or deletes them. New suggestions and answers are emailed to the
-owner with the same on/off setting as print requests, and an answer marks the suggestion unread again.
+folders Open, Unread and All). There the owner sets the status, chats with the requester, marks unread or
+deletes them. New suggestions and messages are emailed to the owner with the same on/off setting as print requests.
 
 ### The share link in the Android app
 
 Guests can also use the share link from the Android app, through the guest API under `/api/v1/share/<token>`
 (see `/docs/api`, *Share link (guests)*). It does what the share page does: sign in with the emailed code or
-SSO, ask for access, send print requests (with an STL or ZIP upload) and suggestions, follow replies, delete their own.
+SSO, ask for access, send print requests (with an STL or ZIP upload) and suggestions, chat about them, send updated files, delete their own.
 It sits behind the same web IP allow-list as the share page (`ALLOWED_IPS_WEB`), not the API one.
 
 A guest gets a token for their device that only works on the link they signed in on, for a year. A new share
@@ -332,7 +339,8 @@ Spools have no price, location or notes.
 What comes in through the share link needs `requests:read` / `requests:write` (tokens made before these
 existed only have the `spools:` abilities; create a new one). `GET /print-requests` (`folder=open|unread|all,
 status, per_page<=100`), `GET|PATCH|DELETE /print-requests/{uuid}` (PATCH `status`, `reply`, `private_note`,
-`read`; a new or changed reply is emailed to the requester), `GET /print-requests/{uuid}/stl`;
+`read`; `reply` is from before the chat and sends a message), `POST /print-requests/{uuid}/messages`,
+`GET /print-requests/{uuid}/stl` (the current file), `GET /print-requests/{uuid}/files/{id}` (any version);
 `GET /suggestions`, `GET|PATCH|DELETE /suggestions/{uuid}`, `POST /suggestions/{uuid}/messages` (reply, emailed);
 `GET /access-requests` (`status`, pending by default), `POST /access-requests/{id}/approve|decline`.
 

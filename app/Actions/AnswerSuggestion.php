@@ -16,7 +16,7 @@ class AnswerSuggestion
     {
         $answer = $suggestion->addMessage($body, fromOwner: false);
 
-        if ($owner->emails_print_requests && $owner->email) {
+        if ($owner->emails_print_requests && $owner->email && $suggestion->claimOwnerEmail()) {
             $owner->notify(new SuggestionReceived($suggestion, $answer));
         }
 

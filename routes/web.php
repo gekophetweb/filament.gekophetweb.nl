@@ -50,8 +50,10 @@ Route::get('/share/{token}/suggestions', [SuggestionController::class, 'index'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:share')->name('share.suggestions');
 Route::post('/share/{token}/suggestions', [SuggestionController::class, 'store'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:suggestion')->name('share.suggestions.store');
+Route::get('/share/{token}/suggestions/{suggestion}/messages', [SuggestionController::class, 'messages'])
+    ->where('token', '[A-Za-z0-9]{40}')->whereUuid('suggestion')->middleware('throttle:chat-refresh')->name('share.suggestions.messages');
 Route::post('/share/{token}/suggestions/{suggestion}/answers', [SuggestionController::class, 'answer'])
-    ->where('token', '[A-Za-z0-9]{40}')->whereUuid('suggestion')->middleware('throttle:suggestion')->name('share.suggestions.answer');
+    ->where('token', '[A-Za-z0-9]{40}')->whereUuid('suggestion')->middleware('throttle:chat-message')->name('share.suggestions.answer');
 Route::delete('/share/{token}/suggestions/{suggestion}', [SuggestionController::class, 'destroy'])
     ->where('token', '[A-Za-z0-9]{40}')->whereUuid('suggestion')->middleware('throttle:share')->name('share.suggestions.destroy');
 Route::post('/share/{token}/access-requests', [AccessRequestController::class, 'store'])
@@ -66,6 +68,10 @@ Route::post('/share/{token}/sign-out', [PrintRequesterSignInController::class, '
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:share')->name('share.sign-out');
 Route::post('/share/{token}/print-requests', [PrintRequestController::class, 'store'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:print-request')->name('share.print-requests.store');
+Route::get('/share/{token}/print-requests/{printRequest:uuid}/messages', [PrintRequestController::class, 'messages'])
+    ->where('token', '[A-Za-z0-9]{40}')->whereUuid('printRequest')->middleware('throttle:chat-refresh')->name('share.print-requests.messages');
+Route::post('/share/{token}/print-requests/{printRequest:uuid}/messages', [PrintRequestController::class, 'answer'])
+    ->where('token', '[A-Za-z0-9]{40}')->whereUuid('printRequest')->middleware('throttle:chat-message')->name('share.print-requests.answer');
 Route::delete('/share/{token}/print-requests/{printRequest:uuid}', [PrintRequestController::class, 'destroy'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:share')->name('share.print-requests.destroy');
 
@@ -87,5 +93,6 @@ Route::middleware(['auth', 'throttle:web', 'owner-page'])->group(function () {
     Route::get('/print-requests', PrintRequests::class)->name('print-requests');
     Route::get('/suggestions', Suggestions::class)->name('suggestions');
     Route::get('/print-requests/{printRequest}/stl', [PrintRequestController::class, 'download'])->name('print-requests.stl');
+    Route::get('/print-requests/{printRequest}/files/{file}', [PrintRequestController::class, 'downloadFile'])->whereNumber('file')->scopeBindings()->name('print-requests.file');
     Route::get('/devices', Devices::class)->name('devices');
 });

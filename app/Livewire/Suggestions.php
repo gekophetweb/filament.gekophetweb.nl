@@ -17,7 +17,7 @@ use Livewire\WithPagination;
 
 /**
  * Inbox of suggestions sent through your share link's suggestion box. Opening one marks it read;
- * there you set its status and reply, and the requester sees both on the share link and can answer.
+ * there you set its status and chat with the requester, who sees both on the share link.
  */
 #[Layout('layouts.app')]
 #[Title('Suggestions')]
@@ -35,12 +35,14 @@ class Suggestions extends Component
     #[Url(as: 'suggestion')]
     public ?string $selected = null;
 
-    /** The reply being written on the opened suggestion. */
+    /** The message being written on the opened suggestion. */
     #[Validate(['required', 'string', 'max:'.Suggestion::MAX_LENGTH])]
     public string $reply = '';
 
     /** Address the last reply was emailed to, for the confirmation. */
     public ?string $replyEmailedTo = null;
+
+    public bool $replySent = false;
 
     public function mount(): void
     {
@@ -59,8 +61,16 @@ class Suggestions extends Component
         $suggestion = $this->find($uuid);
         $suggestion->markRead();
         $this->selected = $suggestion->uuid;
-        $this->reset('reply', 'replyEmailedTo');
+        $this->reset('reply', 'replyEmailedTo', 'replySent');
         $this->resetValidation();
+    }
+
+    /** Called every few seconds while the page is in view: new messages show up, and what you look at is read. */
+    public function refreshChat(): void
+    {
+        if ($this->selected) {
+            Auth::user()->suggestions()->where('uuid', $this->selected)->first()?->markRead();
+        }
     }
 
     public function close(): void
@@ -76,17 +86,17 @@ class Suggestions extends Component
     }
 
     /**
-     * Add a reply to the opened suggestion and email it to the requester.
+     * Write in the chat on the opened suggestion.
      */
     public function sendReply(ReplyToSuggestion $replyTo): void
     {
         $suggestion = $this->find((string) $this->selected);
         $this->validate();
 
-        $replyTo->handle($suggestion, $this->reply);
+        [, $this->replyEmailedTo] = $replyTo->handle($suggestion, $this->reply);
 
         $this->reset('reply');
-        $this->replyEmailedTo = $suggestion->requester_email;
+        $this->replySent = true;
     }
 
     public function markUnread(string $uuid): void

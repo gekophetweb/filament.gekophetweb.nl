@@ -44,6 +44,9 @@ return [
         'mcp_per_minute' => (int) env('RATE_LIMIT_MCP_PER_MINUTE', 60),
         'print_requests_per_hour' => (int) env('RATE_LIMIT_PRINT_REQUESTS_PER_HOUR', 10),
         'suggestions_per_hour' => (int) env('RATE_LIMIT_SUGGESTIONS_PER_HOUR', 10),
+        // Messages in the chats on their suggestions and print requests, per requester. Files with them also
+        // count towards print_requests_per_hour.
+        'chat_messages_per_hour' => (int) env('RATE_LIMIT_CHAT_MESSAGES_PER_HOUR', 60),
         // Emailed sign-in codes for print requesters, per IP and per email address.
         'print_request_codes_per_hour' => (int) env('RATE_LIMIT_PRINT_REQUEST_CODES_PER_HOUR', 5),
     ],

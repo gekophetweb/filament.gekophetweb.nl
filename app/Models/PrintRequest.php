@@ -3,21 +3,27 @@
 namespace App\Models;
 
 use App\Enums\PrintRequestStatus;
+use App\Models\Concerns\HasConversation;
+use App\Support\ChatEntry;
 use App\Support\FilamentEstimate;
 use App\Support\StlMeasurement;
 use Database\Factories\PrintRequestFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
  * A request to print something, sent by a visitor of the owner's share link.
- * Holds an uploaded STL or ZIP (on the local disk, in the stl_* columns), a link to a model, or both.
+ * Holds an uploaded STL or ZIP (on the local disk), a link to a model, or both. The stl_* columns are the file
+ * to print now; the requester can send an updated one in the chat, and `files` keeps them all.
  */
 #[Fillable([
     'requester_name', 'requester_contact', 'model_url', 'stl_path', 'stl_original_name', 'stl_size', 'notes', 'status',
@@ -25,10 +31,12 @@ use Illuminate\Support\Str;
 class PrintRequest extends Model
 {
     /** @use HasFactory<PrintRequestFactory> */
-    use HasFactory;
+    use HasConversation, HasFactory;
 
     /** Most filaments (colors) one request may ask for. */
     public const MAX_COLORS = 4;
+
+    public const MAX_MESSAGE_LENGTH = 2000;
 
     protected static function booted(): void
     {
@@ -36,10 +44,13 @@ class PrintRequest extends Model
             $printRequest->uuid ??= (string) Str::uuid();
         });
 
+        // The database deletes the file rows along with the request, so their paths are read before that.
+        static::deleting(fn (PrintRequest $printRequest) => $printRequest->load('files'));
+
         static::deleted(function (PrintRequest $printRequest): void {
-            if ($printRequest->stl_path) {
-                Storage::disk('local')->delete($printRequest->stl_path);
-            }
+            Storage::disk('local')->delete(
+                $printRequest->files->pluck('path')->push($printRequest->stl_path)->filter()->unique()->values()->all(),
+            );
         });
     }
 
@@ -56,6 +67,9 @@ class PrintRequest extends Model
             'stl_volume' => 'float',
             'stl_dimensions' => 'array',
             'read_at' => 'datetime',
+            'requester_unread' => 'boolean',
+            'owner_emailed' => 'boolean',
+            'requester_emailed' => 'boolean',
         ];
     }
 
@@ -96,29 +110,6 @@ class PrintRequest extends Model
         return $this->stl_path !== null && str_ends_with($this->stl_path, '.zip');
     }
 
-    public function isUnread(): bool
-    {
-        return $this->read_at === null;
-    }
-
-    public function markRead(): void
-    {
-        if ($this->isUnread()) {
-            $this->forceFill(['read_at' => now()])->save();
-        }
-    }
-
-    public function markUnread(): void
-    {
-        $this->forceFill(['read_at' => null])->save();
-    }
-
-    /** @param  Builder<PrintRequest>  $query */
-    public function scopeUnread(Builder $query): void
-    {
-        $query->whereNull('read_at');
-    }
-
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
@@ -133,5 +124,64 @@ class PrintRequest extends Model
     public function colors(): BelongsToMany
     {
         return $this->belongsToMany(FilamentProduct::class)->withPivot('position')->orderByPivot('position');
+    }
+
+    /**
+     * Messages in the chat, oldest first. The requester's notes come before these.
+     *
+     * @return HasMany<PrintRequestMessage, $this>
+     */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(PrintRequestMessage::class)->oldest()->orderBy('id');
+    }
+
+    /** @return HasOne<PrintRequestMessage, $this> */
+    public function latestReply(): HasOne
+    {
+        return $this->hasOne(PrintRequestMessage::class)->ofMany(['id' => 'max'], fn ($query) => $query->where('from_owner', true));
+    }
+
+    /**
+     * The owner's latest message, for app versions from before the chat.
+     *
+     * @return Attribute<?string, never>
+     */
+    protected function reply(): Attribute
+    {
+        return Attribute::get(fn (): ?string => $this->latestReply?->body);
+    }
+
+    /**
+     * Every file sent for this request, oldest first.
+     *
+     * @return HasMany<PrintRequestFile, $this>
+     */
+    public function files(): HasMany
+    {
+        return $this->hasMany(PrintRequestFile::class)->orderBy('id');
+    }
+
+    /** Keep the file now in the stl_* columns in the list of files, with the message it came in, if any. */
+    public function recordCurrentFile(?PrintRequestMessage $message = null): void
+    {
+        $this->files()->create([
+            'print_request_message_id' => $message?->id,
+            'path' => $this->stl_path,
+            'original_name' => $this->stl_original_name,
+            'size' => $this->stl_size,
+        ]);
+    }
+
+    /** @return Collection<int, ChatEntry> */
+    public function chatEntries(): Collection
+    {
+        $files = $this->files->keyBy(fn (PrintRequestFile $file) => (int) $file->print_request_message_id);
+        $firstFile = $files->get(0);
+
+        return collect($this->notes || $firstFile ? [new ChatEntry('opening', false, $this->notes, $this->created_at, $firstFile)] : [])
+            ->concat($this->messages->map(fn (PrintRequestMessage $message) => new ChatEntry(
+                "message-{$message->id}", $message->from_owner, $message->body, $message->created_at, $files->get($message->id),
+            )));
     }
 }

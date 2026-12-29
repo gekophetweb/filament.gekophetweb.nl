@@ -138,13 +138,13 @@ it('lets the owner set the status and reply, emailing the reply to the requester
     expect($suggestion->status)->toBe(SuggestionStatus::Planned)
         ->and($suggestion->messages->sole())->from_owner->toBeTrue()->body->toBe('Ordering it this week')
         ->and($suggestion->isUnread())->toBeFalse();
-    Notification::assertSentOnDemand(SuggestionReplied::class, function (SuggestionReplied $n, array $channels, AnonymousNotifiable $notifiable) use ($owner) {
+    Notification::assertSentOnDemand(SuggestionReplied::class, function (SuggestionReplied $n, array $channels, AnonymousNotifiable $notifiable) use ($owner, $suggestion) {
         $mail = $n->toMail($notifiable);
 
         return $notifiable->routes['mail'] === ['sam@example.com' => 'Sam']
             && in_array('Ordering it this week', $mail->introLines, true)
             && in_array('Status: Planned.', $mail->introLines, true)
-            && $mail->actionUrl === route('share.suggestions', $owner->share_token);
+            && $mail->actionUrl === route('share.suggestions', $owner->share_token)."#suggestion-{$suggestion->uuid}";
     });
 });
 
