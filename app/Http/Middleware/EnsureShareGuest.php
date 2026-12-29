@@ -27,7 +27,7 @@ class EnsureShareGuest
             return $unauthenticated;
         }
 
-        $owner = User::where('share_token', $token)->first();
+        $owner = User::query()->withShareToken($token)->first();
 
         if ($owner === null || (int) $guest->user_id !== (int) $owner->id) {
             return $unauthenticated;
@@ -45,7 +45,7 @@ class EnsureShareGuest
      */
     public static function owner(string $token): User
     {
-        $owner = User::where('share_token', $token)->firstOrFail();
+        $owner = User::query()->withShareToken($token)->firstOrFail();
         abort_unless($owner->takesPrintRequests(), 404);
 
         return $owner;

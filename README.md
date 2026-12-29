@@ -287,13 +287,14 @@ deleted, and rows that fail are skipped and listed. `status` takes `boxed`, `on_
 | Layer | Where |
 |---|---|
 | SSO + email/domain allow-list | `SSO_ALLOWED_EMAILS`; `*` = open sign-up (any verified email), empty = nobody can sign in |
+| Owners | `OWNER_EMAILS` (full emails) get the whole app. Everyone else who signs in only gets **Print requests** and **Suggestions** of the owner's share link, with the status of their own; the owner still approves who may send them. Their other pages, API and MCP tokens and own share links stop working, their data is kept. Empty = every account gets the whole app |
 | IP allow-list per surface | `ALLOWED_IPS_WEB/API/MCP`; `*` = any address, empty blocks everything in production |
 | Trusted proxy | `TRUSTED_PROXIES` = the Docker `frontend` subnet only |
 | Rate limits | Per user, shared by all their tokens: API read 120/min, write 30/min and 1000/day, MCP 60/min; plus 300/min per IP and login 10/min. 20 failed token logins block the IP for 10 minutes. Change them with the `RATE_LIMIT_*` variables (`config/access.php`) |
 | Tokens | Devices page: read-only (`spools:read`, `requests:read`) or read-write (also `spools:write`, `requests:write`), valid for one year, at most 10 active per user (`MAX_TOKENS_PER_USER`) |
 
 With open sign-up, the first sign-in through the identity provider creates the account, and each user
-only sees their own spools. With Google, publish the OAuth consent screen (Audience → Publish app);
+only sees their own spools (or, with `OWNER_EMAILS` set, only print requests and suggestions). With Google, publish the OAuth consent screen (Audience → Publish app);
 in "Testing" only its listed test users can sign in.
 
 Blocked IPs are logged to `storage/logs/blocked-ips.log`. MCP calls are written to the

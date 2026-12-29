@@ -17,7 +17,7 @@ class AccessRequestController extends Controller
 {
     public function store(Request $request, string $token, RequestAccess $requestAccess): RedirectResponse
     {
-        $owner = User::where('share_token', $token)->firstOrFail();
+        $owner = User::query()->withShareToken($token)->firstOrFail();
         abort_unless($owner->takesPrintRequests(), 404);
         $requester = PrintRequester::current();
         $back = redirect()->route(PrintRequester::pageRoute($request->input('return')), $token);

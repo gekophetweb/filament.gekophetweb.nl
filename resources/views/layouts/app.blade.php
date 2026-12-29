@@ -15,7 +15,8 @@
 </head>
 <body class="min-h-full bg-stone-100 text-stone-900 antialiased">
     @auth
-        @php($navLinks = [
+        @php($isOwner = auth()->user()->isOwner())
+        @php($navLinks = $isOwner ? [
             ['Catalog', route('catalog'), ['catalog', 'filaments.*'], 0],
             ['My spools', route('spools'), ['spools*'], 0],
             ['Usage', route('usage'), ['usage'], 0],
@@ -24,10 +25,13 @@
             ['Suggestions', route('suggestions'), ['suggestions'], auth()->user()->suggestions()->unread()->count()],
             ['Devices', route('devices'), ['devices'], 0],
             ['API docs', route('docs.api'), ['docs.*'], 0],
+        ] : [
+            ['Print requests', route('requests'), ['requests', 'share'], 0],
+            ['Suggestions', route('requests.suggestions'), ['requests.suggestions', 'share.suggestions'], 0],
         ])
         <header class="site-header border-b border-stone-200 bg-white">
             <div class="header-inner mx-auto flex max-w-7xl items-center gap-6 px-4 py-3">
-                <a href="{{ route('catalog') }}" class="flex items-center gap-2 font-semibold tracking-tight">
+                <a href="{{ route($isOwner ? 'catalog' : 'requests') }}" class="flex items-center gap-2 font-semibold tracking-tight">
                     <img src="/images/logo.svg" alt="" class="size-7">
                     Spool Tracker
                 </a>
@@ -61,7 +65,9 @@
                 </nav>
             </div>
         </header>
-        <x-missing-settings />
+        @if ($isOwner)
+            <x-missing-settings />
+        @endif
     @else
         <div class="mx-auto flex max-w-7xl justify-end px-4 pt-3">
             <x-theme-toggle />

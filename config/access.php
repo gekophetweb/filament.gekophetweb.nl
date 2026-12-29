@@ -26,6 +26,13 @@ return [
     'allowed_emails' => array_map('strtolower', $list('SSO_ALLOWED_EMAILS')),
 
     /*
+    | Full emails of the owners: they get the whole app. Everyone else who
+    | signs in can only send print requests and suggestions to the owner and
+    | follow their own. Empty means every account gets the whole app.
+    */
+    'owner_emails' => array_map('strtolower', $list('OWNER_EMAILS')),
+
+    /*
     | API and MCP rate limits. Per user (all of a user's tokens share them),
     | except the IP limit, which runs before token authentication.
     */

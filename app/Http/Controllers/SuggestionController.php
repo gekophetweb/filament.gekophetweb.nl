@@ -20,7 +20,7 @@ class SuggestionController extends Controller
 {
     public function index(string $token): Response
     {
-        $owner = User::where('share_token', $token)->firstOrFail();
+        $owner = User::query()->withShareToken($token)->firstOrFail();
         $requester = PrintRequester::current();
         $isAllowed = $requester !== null && $owner->allowsPrintRequestsFrom($requester->email);
 
@@ -82,7 +82,7 @@ class SuggestionController extends Controller
      */
     public function destroy(string $token, string $suggestion): RedirectResponse
     {
-        $owner = User::where('share_token', $token)->firstOrFail();
+        $owner = User::query()->withShareToken($token)->firstOrFail();
         $requester = PrintRequester::current();
         abort_if($requester === null, 404);
 
@@ -100,7 +100,7 @@ class SuggestionController extends Controller
      */
     private function allowedRequester(string $token): array
     {
-        $owner = User::where('share_token', $token)->firstOrFail();
+        $owner = User::query()->withShareToken($token)->firstOrFail();
         abort_unless($owner->takesPrintRequests(), 404);
         $requester = PrintRequester::current();
 

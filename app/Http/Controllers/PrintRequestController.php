@@ -27,7 +27,7 @@ class PrintRequestController extends Controller
      */
     public function create(string $token): Response
     {
-        $owner = User::where('share_token', $token)->firstOrFail();
+        $owner = User::query()->withShareToken($token)->firstOrFail();
         $requester = PrintRequester::current();
         $isAllowed = $requester !== null && $owner->allowsPrintRequestsFrom($requester->email);
 
@@ -78,7 +78,7 @@ class PrintRequestController extends Controller
      */
     public function destroy(string $token, PrintRequest $printRequest): RedirectResponse
     {
-        $owner = User::where('share_token', $token)->firstOrFail();
+        $owner = User::query()->withShareToken($token)->firstOrFail();
         $requester = PrintRequester::current();
 
         abort_unless(
@@ -111,7 +111,7 @@ class PrintRequestController extends Controller
      */
     private function ownerTakingRequests(string $token): User
     {
-        $owner = User::where('share_token', $token)->firstOrFail();
+        $owner = User::query()->withShareToken($token)->firstOrFail();
         abort_unless($owner->takesPrintRequests(), 404);
 
         return $owner;
