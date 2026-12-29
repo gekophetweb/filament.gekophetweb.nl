@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 
 /**
  * A request to print something, sent by a visitor of the owner's share link.
- * Holds an uploaded STL (on the local disk), a link to a model, or both.
+ * Holds an uploaded STL or ZIP (on the local disk, in the stl_* columns), a link to a model, or both.
  */
 #[Fillable([
     'requester_name', 'requester_contact', 'model_url', 'stl_path', 'stl_original_name', 'stl_size', 'notes', 'status',
@@ -88,6 +88,12 @@ class PrintRequest extends Model
     {
         return is_array($this->stl_dimensions) && count($this->stl_dimensions) === 3
             && StlMeasurement::looksMisScaled(array_map('floatval', $this->stl_dimensions));
+    }
+
+    /** Whether the uploaded file is a ZIP, which is kept as it was sent and never measured. */
+    public function hasZip(): bool
+    {
+        return $this->stl_path !== null && str_ends_with($this->stl_path, '.zip');
     }
 
     public function isUnread(): bool

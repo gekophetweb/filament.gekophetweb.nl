@@ -49,8 +49,8 @@ class PrintRequestReceived extends Notification implements ShouldQueue
             ->subject("Print request from {$request->requester_name}")
             ->greeting("{$request->requester_name} sent you a print request")
             ->line($request->stl_path
-                ? "STL file: {$request->stl_original_name}"
-                : 'No STL file, only a link.');
+                ? ($request->hasZip() ? 'ZIP' : 'STL')." file: {$request->stl_original_name}"
+                : 'No file, only a link.');
 
         if ($estimate = $request->filamentEstimate()) {
             $message->line("Estimated filament: {$estimate->label()}, {$estimate->priceLabel()} ({$request->dimensionsLabel()}, without supports)"

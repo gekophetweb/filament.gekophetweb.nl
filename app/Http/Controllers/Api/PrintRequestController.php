@@ -96,7 +96,7 @@ class PrintRequestController extends Controller
         return response()->noContent();
     }
 
-    /** The uploaded STL, always as a download. */
+    /** The uploaded STL or ZIP, always as a download. */
     public function stl(PrintRequest $printRequest): StreamedResponse
     {
         $this->authorize('view', $printRequest);

@@ -41,7 +41,7 @@ return [
         'print_request_codes_per_hour' => (int) env('RATE_LIMIT_PRINT_REQUEST_CODES_PER_HOUR', 5),
     ],
 
-    // Largest STL a visitor may upload with a print request through a share link, in megabytes.
+    // Largest STL or ZIP a visitor may upload with a print request through a share link, in megabytes.
     // PHP's upload_max_filesize and post_max_size must allow at least this much (the Docker image sets 64M).
     'print_request_max_upload_mb' => (int) env('PRINT_REQUEST_MAX_UPLOAD_MB', 50),
 

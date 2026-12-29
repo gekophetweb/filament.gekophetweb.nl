@@ -9,8 +9,8 @@ use App\Models\Spool;
 use App\Models\Suggestion;
 use App\Models\User;
 use App\Notifications\AccessRequested;
-use App\Notifications\PrintRequestReceived;
 use App\Notifications\PrintRequesterCode;
+use App\Notifications\PrintRequestReceived;
 use App\Notifications\SuggestionReceived;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Notifications\AnonymousNotifiable;
@@ -282,7 +282,7 @@ it('stops a guest taken off the list at once', function () {
     $this->withToken($token)->getJson(shareApi($owner, '/print-requests'))->assertForbidden();
 });
 
-it('lists only in-stock colours, without prices or counts', function () {
+it('lists only in-stock colours with their spool count, without prices', function () {
     $owner = guestOwner();
     $jade = inStockColor($owner, ['article_name' => 'Jade White', 'color_hex' => '#FFFFFF']);
     FilamentProduct::factory()->create(['article_name' => 'Not stocked']);
@@ -290,7 +290,8 @@ it('lists only in-stock colours, without prices or counts', function () {
     $response = $this->withToken(guestToken($owner))->getJson(shareApi($owner, '/colors'))->assertOk();
 
     expect($response->json('data.*.article_name'))->toBe(['Jade White'])
-        ->and(array_keys($response->json('data.0')))->toEqualCanonicalizing(['id', 'article_name', 'article_number', 'material', 'color_hex', 'color_hex_2'])
+        ->and(array_keys($response->json('data.0')))->toEqualCanonicalizing(['id', 'article_name', 'article_number', 'material', 'color_hex', 'color_hex_2', 'in_stock'])
+        ->and($response->json('data.0.in_stock'))->toBe(1)
         ->and($response->json('data.0.id'))->toBe($jade->id);
 });
 

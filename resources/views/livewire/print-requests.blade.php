@@ -165,7 +165,7 @@
                         <button type="button" wire:click="setStatus('{{ $opened->uuid }}', 'open')" class="rounded-md border border-stone-300 px-3 py-1.5 hover:bg-stone-50">Reopen</button>
                     @endif
                     <button type="button" wire:click="markUnread('{{ $opened->uuid }}')" class="rounded-md border border-stone-300 px-3 py-1.5 hover:bg-stone-50">Mark unread</button>
-                    <button type="button" wire:click="delete('{{ $opened->uuid }}')" wire:confirm="Delete this request and its STL file?"
+                    <button type="button" wire:click="delete('{{ $opened->uuid }}')" wire:confirm="Delete this request and its file?"
                             class="ml-auto rounded-md px-3 py-1.5 text-red-700 hover:bg-red-50">Delete</button>
                 </div>
             </article>
