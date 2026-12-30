@@ -1,4 +1,4 @@
-<div class="grid gap-6 lg:grid-cols-3">
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
     <section class="rounded-xl bg-white shadow-sm">
         <x-swatch :product="$spool->product" size="h-32" />
         <div class="space-y-3 p-4">
@@ -21,7 +21,7 @@
             <tbody>
             @foreach ($events as $event)
                 <tr wire:key="event-{{ $event->id }}" class="border-t border-stone-100">
-                    <td class="whitespace-nowrap py-1.5 pr-4">{{ $event->created_at->format('Y-m-d H:i') }}</td>
+                    <td class="whitespace-nowrap py-1.5 pr-4">{{ $event->created_at->inDisplayTimezone()->format('Y-m-d H:i') }}</td>
                     <td class="pr-4">{{ $event->type->label() }}</td>
                     <td class="text-stone-500">{{ $event->note }}</td>
                 </tr>

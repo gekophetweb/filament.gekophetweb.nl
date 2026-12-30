@@ -9,6 +9,7 @@ use App\Support\Sso\OidcProvider;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Mail\MailManager;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Socialite\Contracts\Factory as Socialite;
@@ -27,9 +28,21 @@ class AppServiceProvider extends ServiceProvider
         $this->configureSso();
         $this->configureRateLimiting();
         $this->configureDkim();
+        $this->configureDisplayTimezone();
 
         // Component updates go to Livewire's own URL; this keeps the page's owner check on them.
         Livewire::addPersistentMiddleware(EnsureOwner::class);
+    }
+
+    /**
+     * Times are stored in UTC; pages call this right before formatting one.
+     */
+    private function configureDisplayTimezone(): void
+    {
+        Carbon::macro('inDisplayTimezone', function (): Carbon {
+            /** @var Carbon $this */
+            return $this->copy()->setTimezone(config('app.display_timezone'));
+        });
     }
 
     /**

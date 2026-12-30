@@ -33,7 +33,7 @@
                 <tbody>
                 @foreach ($history as $event)
                     <tr wire:key="event-{{ $event->id }}" class="border-t border-stone-100">
-                        <td class="whitespace-nowrap py-1.5 pr-4">{{ $event->created_at->format('Y-m-d H:i') }}</td>
+                        <td class="whitespace-nowrap py-1.5 pr-4">{{ $event->created_at->inDisplayTimezone()->format('Y-m-d H:i') }}</td>
                         <td class="pr-4">{{ $event->type->label() }}</td>
                         <td class="pr-4 font-mono text-xs text-stone-500">
                             @if ($event->spool && ! $event->spool->trashed())

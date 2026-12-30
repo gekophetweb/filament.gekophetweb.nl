@@ -83,7 +83,7 @@
         @elseif ($accessRequest)
             <p>
                 @if (session('access_requested')) Thanks. @endif
-                You asked {{ $owner->name }} for access on {{ $accessRequest->created_at->format('j M Y') }}.
+                You asked {{ $owner->name }} for access on {{ $accessRequest->created_at->inDisplayTimezone()->format('j M Y') }}.
                 You get an email at {{ $requester->email }} once they add you.
             </p>
         @else

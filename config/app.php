@@ -81,6 +81,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Display Timezone
+    |--------------------------------------------------------------------------
+    |
+    | The timezone the pages show times in. Times are stored in the timezone
+    | above, so keep that on UTC: changing it shifts everything already saved.
+    |
+    */
+
+    'display_timezone' => env('APP_TIMEZONE') ?: 'Europe/Amsterdam',
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------
     |

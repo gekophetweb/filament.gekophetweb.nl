@@ -55,11 +55,11 @@
                     @foreach ($accessRequests as $accessRequest)
                         <li wire:key="access-request-{{ $accessRequest->id }}" class="flex flex-wrap items-start gap-3 py-2 text-sm">
                             <div class="min-w-0 flex-1">
-                                <p><span class="font-medium">{{ $accessRequest->name }}</span> <span class="font-mono text-xs text-stone-500">{{ $accessRequest->email }}</span></p>
+                                <p><span class="font-medium">{{ $accessRequest->name }}</span> <span class="wrap-anywhere font-mono text-xs text-stone-500">{{ $accessRequest->email }}</span></p>
                                 @if ($accessRequest->message)
                                     <p class="mt-0.5 whitespace-pre-line text-stone-600">{{ $accessRequest->message }}</p>
                                 @endif
-                                <p class="text-xs text-stone-500">{{ $accessRequest->created_at->format('j M Y, H:i') }}</p>
+                                <p class="text-xs text-stone-500">{{ $accessRequest->created_at->inDisplayTimezone()->format('j M Y, H:i') }}</p>
                             </div>
                             <div class="flex shrink-0 gap-2">
                                 <button type="button" wire:click="approveAccess({{ $accessRequest->id }})"

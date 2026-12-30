@@ -22,7 +22,7 @@
         </label>
     </div>
 
-    <div class="grid gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         {{-- Request list --}}
         <section @class(['space-y-2', 'hidden lg:block' => $opened])>
             <nav class="flex gap-1 rounded-lg bg-white p-1 text-sm shadow-sm" aria-label="Folders">
@@ -87,7 +87,7 @@
                         <button type="button" wire:click="close" class="mb-2 text-sm text-stone-500 hover:text-stone-900 lg:hidden">← All requests</button>
                         <h2 class="text-lg font-semibold">{{ $opened->requester_name }}</h2>
                         <p class="text-xs text-stone-500">
-                            {{ $opened->created_at->format('j M Y, H:i') }}
+                            {{ $opened->created_at->inDisplayTimezone()->format('j M Y, H:i') }}
                             @if ($opened->requester_contact)
                                 ·
                                 @if (filter_var($opened->requester_contact, FILTER_VALIDATE_EMAIL))
@@ -103,7 +103,7 @@
 
                 <div class="flex flex-wrap gap-3 text-sm">
                     @if ($opened->stl_path)
-                        <a href="{{ route('print-requests.stl', $opened) }}" class="rounded-md border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
+                        <a href="{{ route('print-requests.stl', $opened) }}" class="max-w-full wrap-anywhere rounded-md border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
                             Download {{ $opened->stl_original_name }} ({{ number_format(($opened->stl_size ?? 0) / 1048576, 1) }} MB) ↓
                         </a>
                     @endif

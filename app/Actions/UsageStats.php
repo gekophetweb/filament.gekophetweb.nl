@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Spools added and used up per month, for all of a user's filament or for one product.
- * Removed spools (mistakes, given away) count as neither.
+ * Removed spools (mistakes, given away) count as neither. Months start at midnight in the display timezone.
  */
 class UsageStats
 {
@@ -23,12 +23,12 @@ class UsageStats
      */
     public function monthly(User $user, int $months = 12, ?FilamentProduct $product = null): array
     {
-        $start = Carbon::now()->startOfMonth()->subMonths($months - 1);
+        $start = Carbon::now()->inDisplayTimezone()->startOfMonth()->subMonths($months - 1);
 
         $counts = $this->events($user, $product)
-            ->where('spool_events.created_at', '>=', $start)
+            ->where('spool_events.created_at', '>=', $start->copy()->utc())
             ->get(['spool_events.type', 'spool_events.created_at'])
-            ->groupBy(fn (SpoolEvent $event) => $event->created_at->format('Y-m'));
+            ->groupBy(fn (SpoolEvent $event) => $event->created_at->inDisplayTimezone()->format('Y-m'));
 
         return collect(range(0, $months - 1))->map(function (int $offset) use ($start, $counts) {
             $month = $start->copy()->addMonths($offset);
