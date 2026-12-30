@@ -55,7 +55,7 @@
                 <td class="p-3">{{ $token->name }}</td>
                 <td class="font-mono text-xs">{{ implode(', ', $token->abilities) }}</td>
                 <td>{{ $token->last_used_at?->diffForHumans() ?? 'never' }}</td>
-                <td>{{ $token->expires_at?->toDateString() ?? 'never' }}</td>
+                <td>{{ $token->expires_at?->inDisplayTimezone()->toDateString() ?? 'never' }}</td>
                 <td class="pr-3 text-right">
                     <button wire:click="revoke({{ $token->id }})" wire:confirm="Revoke this token?" class="text-red-700">Revoke</button>
                 </td>

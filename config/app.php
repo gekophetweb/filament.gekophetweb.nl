@@ -25,7 +25,7 @@ return [
     |
     */
 
-    'version' => '1.6.0',
+    'version' => '1.6.1',
 
     /*
     |--------------------------------------------------------------------------
@@ -78,6 +78,18 @@ return [
     */
 
     'timezone' => 'UTC',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Display Timezone
+    |--------------------------------------------------------------------------
+    |
+    | The timezone the pages show times in. Times are stored in the timezone
+    | above, so keep that on UTC: changing it shifts everything already saved.
+    |
+    */
+
+    'display_timezone' => env('APP_TIMEZONE') ?: 'Europe/Amsterdam',
 
     /*
     |--------------------------------------------------------------------------

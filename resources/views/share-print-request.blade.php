@@ -33,7 +33,7 @@
                                             <span class="size-3.5 rounded-full ring-1 ring-white" style="background: {{ $color->swatchCss() }}" title="{{ $color->article_name }}"></span>
                                         @endforeach
                                     </span>
-                                    <span class="shrink-0 text-xs text-stone-500">{{ $printRequest->created_at->format('j M Y') }}</span>
+                                    <span class="shrink-0 text-xs text-stone-500">{{ $printRequest->created_at->inDisplayTimezone()->format('j M Y') }}</span>
                                 </x-slot:summary>
 
                                 <div class="flex flex-wrap items-start justify-between gap-2">

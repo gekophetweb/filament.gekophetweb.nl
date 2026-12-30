@@ -90,7 +90,8 @@
         @endforelse
     </div>
     @else
-    <div class="overflow-x-auto rounded-xl bg-white shadow-sm">
+    {{-- relative: keeps the screen-reader-only header inside the scroll area, or it widens the page on phones. --}}
+    <div class="relative overflow-x-auto rounded-xl bg-white shadow-sm">
         <table class="w-full text-sm">
             <thead class="border-b border-stone-200 text-left text-xs text-stone-500">
                 <tr>

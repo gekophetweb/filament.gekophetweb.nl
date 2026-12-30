@@ -27,7 +27,7 @@
                                     <x-slot:summary>
                                         <span class="rounded px-1.5 py-0.5 text-xs {{ $suggestion->status->badgeClasses() }}">{{ $suggestion->status->label() }}</span>
                                         <span class="min-w-0 flex-1 truncate">{{ \Illuminate\Support\Str::limit($suggestion->body, 120) }}</span>
-                                        <span class="shrink-0 text-xs text-stone-500">{{ $suggestion->created_at->format('j M Y') }}</span>
+                                        <span class="shrink-0 text-xs text-stone-500">{{ $suggestion->created_at->inDisplayTimezone()->format('j M Y') }}</span>
                                     </x-slot:summary>
 
                                     <form method="POST" action="{{ route('share.suggestions.destroy', [$owner->share_token, $suggestion->uuid]) }}" class="text-right"

@@ -86,6 +86,7 @@
             inset-block-start: 3.5rem;
             inset-block-start: anchor(--menu-button bottom);
             inset-inline-end: 1rem;
+            inset-inline-end: anchor(--menu-button end);
             inline-size: min(80dvw, 18rem);
             max-inline-size: calc(100dvw - 2rem);
             block-size: fit-content;

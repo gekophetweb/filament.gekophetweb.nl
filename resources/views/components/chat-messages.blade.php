@@ -6,7 +6,7 @@
         <li wire:key="{{ $entry->key }}" @class(['flex flex-col', 'items-end' => $isMine, 'items-start' => ! $isMine])>
             <p class="px-1 text-xs text-stone-500">
                 <span class="font-medium">{{ $isMine ? 'You' : ($forOwner ? $thread->requester_name : $ownerName) }}</span>
-                · <time datetime="{{ $entry->sentAt->toIso8601String() }}">{{ $entry->sentAt->format($entry->sentAt->isCurrentYear() ? 'j M, H:i' : 'j M Y, H:i') }}</time>
+                · <time datetime="{{ $entry->sentAt->toIso8601String() }}">{{ $entry->sentAt->inDisplayTimezone()->format($entry->sentAt->inDisplayTimezone()->isCurrentYear() ? 'j M, H:i' : 'j M Y, H:i') }}</time>
             </p>
             <div @class([
                 'mt-0.5 max-w-[85%] space-y-1.5 rounded-2xl px-3 py-2 text-sm',
